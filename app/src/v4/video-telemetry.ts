@@ -483,6 +483,7 @@ export function density5(tl: Timeline): Density5 {
     for (const b of f.texts ?? []) {
       // (the guess's options are not facts until the reveal says which one is)
       if ((b.a ?? 1) < 0.5 || b.deco || b.r === 'guess' || b.r === 'sources') continue; // (nor the sources line's name)
+      if (b.r === 'score' && !b.k) continue; // (an axis word says the rubric's rule, "Nothing at 20% DV or more": not a number of the food)
       if (b.k) { for (const k of b.k.split(',')) { if (!label(b.text) && !SERVING.has(k)) ks.add(k); use(k, b.v ?? `t:${k}`); } continue; }
       if (isHead(b.text, tl.hook)) { head = true; continue; }
       const found = numbersShown(b.text, nums);

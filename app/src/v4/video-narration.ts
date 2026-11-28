@@ -318,7 +318,7 @@ const fresh = (out: readonly NarrLine[], x: string, t: number, nameWords: Set<st
 };
 /** v21b: the same line said another way (numbers kept; a pronoun once the thing was just named). Each rule gives one
  *  variant; the original comes first. */
-const VARY: [RegExp, string][] = [
+const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/\byour blood sugar\b/gi, 'it'], [/\bblood sugar\b/gi, 'glucose'], [/\bIn your stomach: /g, ''], [/\byour stomach churns it\b/gi, 'it gets churned'],
   [/\babsorbs it within minutes\b/g, 'absorbs it quickly'], // (phase 4f: honey, Reels, said "minutes" three times in 15 s)
   [/\bThe food is mostly in your stomach\b/g, 'Most of it sits in your stomach'], [/\bHalf leaves your stomach within\b/g, 'Half moves on within'],
@@ -330,7 +330,9 @@ const VARY: [RegExp, string][] = [
   [/\b(Blood sugar|Caffeine) peaks (?:\d+ (?:h|hours?)(?: (?:and )?\d+ (?:min|minutes))?|\d+ (?:min|minutes)) in\b/g, '$1 peaks now'],
   // (phase P2: the spine's numbered cards and a comparison's two sides say "minutes" and the nutrient often: the same
   // fact in other words, always true of the number on the card, which still reads it)
-  [/\b(caffeine) peaks (?:[1-9]|[1-5]\d) (?:min|minutes) in\b/gi, '$1 peaks within the hour'],
+  [/\bCaffeine peaks (\d+ (?:hours?|h)(?: (?:and )?\d+ (?:minutes|min))?) in\b/g, 'Caffeine is highest about $1 in'],
+  [/\bCaffeine is highest (?:about )?\d+ (?:hours?|h)(?: (?:and )?\d+ (?:minutes|min))? in\b/g, 'Right about now, the caffeine is at its highest point'],
+  [/\b(caffeine|blood alcohol) peaks (?:[1-9]|[1-5]\d) (?:min|minutes) in\b/gi, '$1 peaks within the hour'],
   [/\bhalf leaves your stomach within (?:[1-9]|[12]\d|30) (?:min|minutes)\b/gi, 'half moves on within half an hour'],
   [/\bInsulin handles its (\d+(?:\.\d+)?) g of carbs\b/g, 'Insulin handles all $1 g'],
   [/\bIts (?:fat|carbs|protein) gives? (\d+) ?% of its energy\b/g, 'That is $1% of its energy'],
@@ -349,7 +351,7 @@ const capAfter = (x: string) => x.replace(/(^|[.?!]\s+)([a-z])/g, (_m, a: string
 export function variants(x: string): string[] {
   const out = [x];
   for (const [re, to] of VARY) {
-    const y = x.replace(re, (m: string, ...g: unknown[]) => { const r = to.replace(/\$(\d)/g, (_q, d: string) => String(g[Number(d) - 1])); return /^[A-Z]/.test(m) ? cap1(r) : r; });
+    const y = typeof to === 'function' ? x.replace(re, to as (m: string, ...g: string[]) => string) : x.replace(re, (m: string, ...g: unknown[]) => { const r = to.replace(/\$(\d)/g, (_q, d: string) => String(g[Number(d) - 1])); return /^[A-Z]/.test(m) ? cap1(r) : r; });
     if (y !== x) out.push(capAfter(y).replace(/\s{2,}/g, ' '));
   }
   return out;
@@ -724,6 +726,9 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     // itself says the end card's number
     const close = !text && !cmp && n.arc && t > outro - 12 && t < outro ? n.arc.answer.find((x) => !/accounted for/.test(x) && fitsAny(x) && wordsOf(x) <= SLOT_WORDS.day && !out.some((o) => o.id === 'day' || o.text === x || repeats(x, o.text) || (Math.abs(o.t - t) < 12 && [...stems(x)].some((w) => stems(o.text).has(w))))) : undefined;
     if (close) { out.splice(i + 1, 0, { id: 'day', t, slotS: slot, text: shownText(close), say: speakable(close), source: '' }); guard++; continue; }
+    // (phase P2: else what the last card of the spine read before this pause means, when the voice has not said it)
+    const swl = !text && !cmp && n.plan.spine ? out.filter((o) => o.t < t && !!o.card && !!n.plan.spine!.lines[o.card]?.soWhat).pop() : undefined, sw = swl ? n.plan.spine!.lines[swl.card!].soWhat! : '';
+    if (sw && !out.some((o) => o.text === sw) && fits(sw)) { out.splice(i + 1, 0, { id: 'seg', t, slotS: slot, text: shownText(sw), say: speakable(sw), source: '' }); guard++; continue; }
     // (phase 4i, full tier: green salad Reels left 3.4 s silent: its twist, "Burning it off takes about 2 minutes of
     // brisk walking.", fit no pause and every other fact was said; the twist's own number said short, "Just walking 2
     // minutes burns it.", fills a pause nothing else can, once, as the twist)

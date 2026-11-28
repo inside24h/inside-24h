@@ -2160,7 +2160,8 @@ export function drawSplitFrame(ctx: CanvasRenderingContext2D, W: number, H: numb
       if (cap) {
         ctx.save(); ctx.globalAlpha *= fr.phase === 'main' ? fr.capA : 1; ctx.fillStyle = '#ffffff'; ctx.font = `${titleOnly ? 700 : 600} ${c.px}px ${SANS}`;
         const ks = c5 ? (lullCard ? ((k ? fr.gkB : fr.gk) ?? '').split(',').filter(Boolean) : same ? [...(c5.lines[0][cap] ?? []), ...(c5.lines[1][cap] ?? [])] : c5.lines[k][cap] ?? []) : [];
-        withTag(ks.length ? { k: ks.join(','), v: `card:${k}:${cap}` } : null, () => c.lines.forEach((ln, i) => text(ctx, ln, x0, y0 + i * Lo.capLH)));
+        // (a lull's live reading with no number of the story, "26 % of it" taken up: the model's value at that moment)
+        withTag(ks.length ? { k: ks.join(','), v: `card:${k}:${cap}` } : c5 && lullCard && /\d/.test(cap) ? { k: `live:lull${k}@${fr.stop ?? 0}`, v: `lull:${k}:${fr.stop ?? 0}` } : null, () => c.lines.forEach((ln, i) => text(ctx, ln, x0, y0 + i * Lo.capLH)));
         ctx.restore();
       }
       shade(ctx, false);
@@ -2335,7 +2336,7 @@ function drawSplitOutro(ctx: CanvasRenderingContext2D, W: number, H: number, o: 
         ctx.font = `700 21px ${SANS}`; ctx.fillStyle = '#9fb0c4'; withTag({ r: 'score' }, () => text(ctx, a.label, x + 20, ry));
         ctx.font = `700 21px ${SANS}`; const lw = Math.max(...ax.map((q) => ctx.measureText(q.label).width)) + 14;
         ctx.font = `600 21px ${SANS}`; ctx.fillStyle = a.tier === null ? '#8292a7' : ['#9ff0c0', '#ffe28a', '#ffc07a', '#ff9f9f'][a.tier];
-        text(ctx, shrink(ctx, axisWord(ctx, a.word, cw - 40 - lw, 12), cw - 40 - lw, 12), x + 20 + lw, ry);
+        withTag({ r: 'score' }, () => text(ctx, shrink(ctx, axisWord(ctx, a.word, cw - 40 - lw, 12), cw - 40 - lw, 12), x + 20 + lw, ry));
       });
       return;
     }

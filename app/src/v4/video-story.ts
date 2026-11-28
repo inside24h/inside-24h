@@ -657,7 +657,7 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   const whereOrUp0 = (b0: Analysis['built'], at: number) => { const w = whereCard(b0, at), u = takenUpAt(b0, at, true); return w ?? (u ? `Taken up so far: ${u}.` : null); };
   // (phase P2: numbered, as the side's own cards are)
   // (a where card no number replaces says how much is taken up so far instead, a number of the model's: never a blank moment)
-  const whereOrUp = (b0: Analysis['built'], at: number) => { const w = whereOrUp0(b0, at), k = b0 === a.built ? 0 : 1; if (!w) return w; const c = v5[k].card(w, at); if (c) return c; const u = takenUpAt(b0, at, true); return u ? `Taken up so far: ${u}.` : w; };
+  const whereOrUp = (b0: Analysis['built'], at: number) => { const w = whereOrUp0(b0, at), k = b0 === a.built ? 0 : 1; if (!w) return w; const c = v5[k].card(w, at); if (c) return c; const u = takenUpAt(b0, at, true); if (!u) return w; const t = `Taken up so far: ${u}.`; v5[k].lines[t] = ['live:absorbed']; return t; };
   let midForce: number | null = null;
   const build = (mins0: number[]) => {
     const sa = sideCards(a, mins0), sb = sideCards(b, mins0);
