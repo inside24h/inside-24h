@@ -331,10 +331,12 @@ const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   // (phase P2: the spine's numbered cards and a comparison's two sides say "minutes" and the nutrient often: the same
   // fact in other words, always true of the number on the card, which still reads it)
   [/\bCaffeine peaks (\d+ (?:hours?|h)(?: (?:and )?\d+ (?:minutes|min))?) in\b/g, 'Caffeine is highest about $1 in'],
-  [/\bCaffeine is highest (?:about )?\d+ (?:hours?|h)(?: (?:and )?\d+ (?:minutes|min))? in\b/g, 'Right about now, the caffeine is at its highest point'],
+  [/\bCaffeine is highest (?:about )?\d+ (?:hours?|h)(?: (?:and )?\d+ (?:minutes|min))? in\b/g, 'The caffeine is at its highest now'],
   [/\b(caffeine|blood alcohol) peaks (?:[1-9]|[1-5]\d) (?:min|minutes) in\b/gi, '$1 peaks within the hour'],
   [/\bhalf leaves your stomach within (?:[1-9]|[12]\d|30) (?:min|minutes)\b/gi, 'half moves on within half an hour'],
   [/\bInsulin handles its (\d+(?:\.\d+)?) g of carbs\b/g, 'Insulin handles all $1 g'],
+  [/\b(\d+(?:\.\d+)? g) of fat, the slowest part\b/g, '$1 of it, the slowest part'],
+  [/\bBlood fat peaks about (\d+(?:\.\d+)? (?:h|hours?)) in\b/g, 'In your blood, it tops out about $1 in'],
   [/\bIts (?:fat|carbs|protein) gives? (\d+) ?% of its energy\b/g, 'That is $1% of its energy'],
   // (a comparison reads a side's card after its name: the same card a little shorter fits the slot)
   [/\byour stomach holds (\d+(?:\.\d+)? g) of it now\b/gi, 'your stomach holds $1'], [/\ball (\d+(?:\.\d+)? g) of it are absorbed fast\b/gi, 'all $1 absorbed fast'],

@@ -202,13 +202,13 @@ function guessFor(c: SpineIn, key: string, question: string, seed: number): Spin
 /** Which of the food's own numbers a question opens with, by the number it asks about ("40 mg of caffeine: what is left
  *  at bedtime?"): two foods of a class that ask the same never ask it alike (video-sameness.test, phase 4e M5). */
 const Q_CONTEXT: Record<string, readonly string[]> = {
-  caffeineAtBedMg: [], stomachHalfMin: ['kcal', 'sugarG', 'fatG', 'proteinG'], kcal: ['proteinG', 'fatG', 'carbsG', 'sugarG'],
+  caffeineAtBedMg: ['waterMl', 'kcal'], stomachHalfMin: ['kcal', 'sugarG', 'fatG', 'proteinG', 'waterMl'], kcal: ['proteinG', 'fatG', 'carbsG', 'sugarG'],
   sugarG: ['kcal', 'carbsG', 'fiberG'], proteinG: ['kcal', 'fatG', 'carbsG'], fiberG: ['kcal', 'carbsG'], satFatG: ['fatG', 'kcal'], sodiumMg: ['kcal', 'fatG', 'proteinG'],
   caffeineMg: ['kcal', 'sugarG'], energyDensity: ['proteinG', 'fatG'], waterMl: ['kcal', 'sugarG'], leftPct: ['kcal', 'fatG'], bloodMin: ['kcal', 'sugarG'],
 };
 const Q_NOUN: Record<string, string> = { caffeineMg: 'of caffeine', alcoholG: 'of alcohol', kcal: '', sugarG: 'of sugar', fatG: 'of fat', carbsG: 'of carbs', proteinG: 'of protein', fiberG: 'of fiber' };
 /** A well-mixed integer from a seed (FNV's low bits alone repeat across names of a class). */
-const WORDING_SALT = 0;
+const WORDING_SALT = 11; // (fixed: the full sweeps' same-class pairs part with it, video-sameness and video-segments tests)
 const mix = (x: number) => { let h = (x ^ WORDING_SALT) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
 const words = (x: string) => x.replace(/\s*\([^)]*\)/g, '').replace(/^(?:\d+(?:[.,]\d+)?|one|a|an)\s+(?:\w+\s+)?of\s+/i, '').split(/\s+/).filter(Boolean).length; // (the voice says the name without its amount)
 /** The question with one of the food's own numbers first, one the headline does not say and that does not give the answer away. */
@@ -216,19 +216,19 @@ function ownQuestion(c: SpineIn, key: string, q: string, stmt: string): string {
   if (/\d/.test(q.replace(/\b100 g\b/g, ''))) return q;
   const shown = new Set(numbersShown(stmt, teleNumsOf(c.story.numbers))), away = new Set([key, ...(GIVES_AWAY[key] ?? [])]);
   // (short enough for the voice to say with the food's name in the hook's slot: the question at most 48 characters)
-  const body = q.replace(/^Guess(?: first)?:\s*/i, ''), say = (x: string) => `${N_(c.story, x)!.text}${Q_NOUN[x] && !(key === 'caffeineAtBedMg' && x === 'caffeineMg') ? ` ${Q_NOUN[x]}` : ''}: ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
+  const body = q.replace(/^(?:Guess(?: first)?|What would you guess):\s*/i, '').replace(/^Can you guess when half leaves your stomach\?$/i, 'when does half leave your stomach?'), say = (x: string) => `${N_(c.story, x)!.text}${Q_NOUN[x] && !(key === 'caffeineAtBedMg' && x === 'caffeineMg') ? ` ${Q_NOUN[x]}` : ''}: ${body.charAt(0).toLowerCase()}${body.slice(1)}`;
   // (which of them: the food's own seed, among those that fit, so two foods of a class open on different ones)
   // (a number the story's own cards say twice already is not said a third time: each number in two visuals at most)
   const inStory = (x: string) => c.chapters.filter((ch) => (ch.text ?? '').includes(N_(c.story, x)!.text)).length >= 2;
-  const ks = (Q_CONTEXT[key] ?? ['kcal', 'fatG']).filter((x) => !away.has(x) && !shown.has(x) && !!N_(c.story, x)?.text && !inStory(x) && !(c.alcohol && x === 'kcal') && (N_(c.story, x)?.value ?? 0) >= (x === 'kcal' ? 5 : 1) && !!N_(c.story, x)?.text && say(x).length <= 48 && say(x).split(/\s+/).length <= 10);
+  const ks = (Q_CONTEXT[key] ?? ['kcal', 'fatG']).filter((x) => !away.has(x) && !shown.has(x) && !!N_(c.story, x)?.text && !inStory(x) && !/\d\.\d/.test(N_(c.story, x)!.text) /* (a whole number: said fast) */ && !(c.alcohol && x === 'kcal') && (N_(c.story, x)?.value ?? 0) >= (x === 'kcal' ? 5 : 1) && !!N_(c.story, x)?.text && say(x).length <= 48 && words(say(x)) <= 10);
   // (never with alcohol: its hooks say their grams and its questions are the liver's, and the voice says the grams first)
   if (c.alcohol) return q;
   const k = ks.length ? ks[mix((c.seed ?? seedOf(c.name)) ^ 5) % ks.length] : undefined;
   if (k) return say(k);
   // (else a food's serving, the size it is about, never counted as a fact of its own: "150 g: how much saturated fat?")
   const g = N_(c.story, 'grams'), solid = /bite/i.test(c.chapters[0]?.title ?? '');
-  const gq = g && (solid || g.value >= 100) && !shown.has('grams') && !numbersShown(stmt, [{ key: 'grams', value: g.value, unit: g.unit }]).length ? `${g.text}: ${body.charAt(0).toLowerCase()}${body.slice(1)}` : '';
-  return gq && gq.length <= 52 ? gq : q;
+  const gq = g && solid && !shown.has('grams') && !numbersShown(stmt, [{ key: 'grams', value: g.value, unit: g.unit }]).length ? `${g.text}: ${body.charAt(0).toLowerCase()}${body.slice(1)}` : '';
+  return gq && gq.length <= 52 && words(gq) <= 10 ? gq : q;
 }
 export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   const h = c.hook, seed = c.seed ?? seedOf(c.name), lines = [h.line1, h.line2];
@@ -245,7 +245,7 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
     let q1 = key ? ownQuestion(c, key, q0, lines[1 - qi] ?? '') : '';
     // (a pool question that says the food's own number: one of the number's own wordings with another of its numbers
     // first, when there is one, so the class's videos do not ask in one template)
-    if (key && pool0 && /\d/.test(hq)) { const alt = pool0.map((x) => x.replace('{bed}', c.bed)), a0 = alt[mix(nh ^ 7) % alt.length], a1 = ownQuestion(c, key, a0, lines[1 - qi] ?? ''); if (a1 !== a0 && mix(nh ^ 3) % 2 === 0) q1 = a1; }
+    if (key && pool0 && /\d/.test(hq)) { const alt = pool0.map((x) => x.replace('{bed}', c.bed)), a0 = alt[mix(nh ^ 7) % alt.length], a1 = ownQuestion(c, key, a0, lines[1 - qi] ?? ''); if (a1 !== a0 && mix(nh ^ 3) % 3 !== 0) q1 = a1; }
     const q = q1 && words(c.name) + words(q1) <= 12 ? q1 : q0, g = key ? guessFor(c, key, q, seed) : null;
     if (g) return { hook: { ...h, ...(qi === 0 ? { line1: q } : { line2: q }), answer: undefined }, guess: g };
   }
@@ -260,7 +260,7 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   const obvious = (k: string) => k === 'waterMl' && (N_(c.story, 'waterMl')?.value ?? 0) >= 0.9 * (N_(c.story, 'grams')?.value ?? Infinity); // (a glass of water's water: its name says it)
   // (a sugar-led drink's end card is its blood sugar: no bedtime caffeine question for it, round 18 category matrix)
   const sugarLed = (N_(c.story, 'sugarG')?.value ?? 0) >= 10 && (N_(c.story, 'sugarPeak')?.value ?? 0) >= 0.5 && c.caffeineMg < 100;
-  const cands: Surprise[] = c.story.surprises.filter((s) => !shown.has(s.numberKey) && !away(s.numberKey, lines[si] ?? '') && !(sugarLed && s.numberKey === 'caffeineAtBedMg') && !(c.caffeineMg >= 20 && s.numberKey === 'caffeineMg') /* (a caffeine drink says its mg on a card, round 18: never kept back as a guess) */ && s.numberKey !== 'sugarPeak' && !obvious(s.numberKey) && GFORM[s.numberKey] && QUESTION_POOL[s.numberKey]);
+  const cands: Surprise[] = c.story.surprises.filter((s) => !shown.has(s.numberKey) && !away(s.numberKey, lines[si] ?? '') && !((sugarLed || c.alcohol) && s.numberKey === 'caffeineAtBedMg') && !(c.caffeineMg >= 20 && s.numberKey === 'caffeineMg') /* (a caffeine drink says its mg on a card, round 18: never kept back as a guess) */ && s.numberKey !== 'sugarPeak' && !obvious(s.numberKey) && GFORM[s.numberKey] && QUESTION_POOL[s.numberKey]);
   // (a fallback for a story with no surprise left: its kcal, else its water, as long as they exist)
   const keys = [...cands.map((s) => s.numberKey), ...['stomachHalfMin', 'kcal', 'waterMl', 'sugarG'].filter((k) => !shown.has(k) && !away(k, lines[si] ?? '') && !obvious(k) && (N_(c.story, k)?.value ?? 0) > 0), ...(obvious('waterMl') && !shown.has('waterMl') ? ['waterMl'] : [])];
   for (const key of keys) {
@@ -474,8 +474,8 @@ const REPHRASE: [RegExp, string[]][] = [
   [/^Try half: (.+)\.$/, ['Half a serving: $1.', 'Have half: $1.', 'Halve it: $1.', 'Half the amount: $1.', 'A half serving means $1.', 'Go for half: $1.', 'Just half: $1.', 'Half as much: $1.', 'Try a smaller one: half is $1.', 'Smaller glass: $1.', 'A half pour: $1.', 'Half the serving: $1.', 'Take half: $1.']],
   [/^A 10-minute walk after eating lowers the rise\.$/, ['After eating, a 10-minute walk lowers the rise.', 'A 10-minute walk after it lowers the sugar rise.', 'Walk 10 minutes after eating: a lower rise.', 'A lower rise: walk 10 minutes after eating.', '10 minutes of walking after eating: a lower rise.', 'Tip: a 10-minute walk after eating lowers the rise.', 'A 10-minute walk after: a lower rise.', 'Walking 10 minutes after eating lowers the rise.', 'After it, 10 minutes on foot lower the rise.']],
   [/^Any time: (?:it has|only) (.+) of caffeine\.$/, ['Any time of day: $1 of caffeine.', 'No bad time for it: $1 of caffeine.', 'Fine at any hour: $1 of caffeine.', 'Any hour works: $1 of caffeine.', 'Morning or night: $1 of caffeine.', 'Day or night: $1 of caffeine.']],
-  [/^(\d+)% of a day's (fiber|saturated fat|protein|sodium) (arrives here|is here|still in you|keeps arriving)\.$/, ["Of a day's $2: $1% $3.", "$1% of a day's $2 — $3.", "$3: $1% of a day's $2.", "Of a day's worth of $2, $1% $3."]],
-  [/^Its (\d+(?:\.\d+)? g) of saturated fat arrive too\.$/, ['Its $1 of saturated fat come along.', '$1 of saturated fat arrive with it.', 'With it: $1 of saturated fat.', 'Along with it: $1 of saturated fat.', '$1 of saturated fat come too.', 'Also on the way: $1 of saturated fat.']],
+  [/^(\d+)% of a day's (fiber|saturated fat|protein|sodium) (arrives here|is here|still in you|keeps arriving)\.$/, ["Of a day's $2: $1% $3.", "$1% of a day's $2 — $3.", "$3: $1% of a day's $2.", "Of a day's worth of $2, $1% $3.", "A day's $2: $1% $3.", "$1% of a whole day's $2 $3.", "Of the day's $2, $1% $3."]],
+  [/^Its (\d+(?:\.\d+)? g) of saturated fat arrive too\.$/, ['Its $1 of saturated fat come along.', '$1 of saturated fat arrive with it.', 'With it: $1 of saturated fat.', 'Along with it: $1 of saturated fat.', '$1 of saturated fat come too.', 'Also on the way: $1 of saturated fat.', 'Saturated fat arriving: $1.', '$1 of saturated fat, here too.']],
   [/^(\d+(?:\.\d+)? mg) sodium: (\d+)% of the Daily Value\.$/, ['$1 of sodium: $2% of the Daily Value.', 'Sodium: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of sodium.', '$1 sodium, $2% of a day by the label.', 'Sodium, $1: $2% of the Daily Value.', '$2% of a day of sodium: $1.', 'By the label, $1 of sodium is $2% of a day.', 'Its sodium: $1, $2% of a day.', '$1 of sodium, $2% of a day.', 'Sodium $1: $2% of the Daily Value.']],
   [/^(\d+(?:\.\d+)? g) protein: (\d+)% of the Daily Value\.$/, ['$1 of protein: $2% of the Daily Value.', 'Protein: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of protein.', '$1 protein, $2% of a day by the label.', 'Protein, $1: $2% of the Daily Value.']],
   [/^Its (carbs|fat|protein) gives? (\d+)% of its energy\.$/, ['$2% of its energy comes from $1.', 'By energy, it is $2% $1.', 'Of its energy, $2% is $1.', '$2% of its kcal come from $1.', 'Its energy: $2% from $1.']],
@@ -484,12 +484,12 @@ const REPHRASE: [RegExp, string[]][] = [
   [/^(\d+ ml) of water ≈ (.+)\.$/, ['Water: $1 ≈ $2.']],
   [/^Blood sugar dips about (\d+)% below usual\.$/, ['Blood sugar falls about $1% below usual.', 'A dip follows: about $1% below usual.']],
   [/^(\d+) kcal in every 100 g\.$/, ['Every 100 g: $1 kcal.', '$1 kcal per 100 g.', 'In 100 g of it: $1 kcal.']],
-  [/^(.+) of sugar ≈ (.+) (sugar cubes?)\.$/, ['$1 of sugar, like $2 $3.', 'Sugar: $1 ≈ $2 $3.', '$1 of sugar: about $2 $3.']],
+  [/^(.+) of sugar ≈ (.+) (sugar cubes?)\.$/, ['$1 of sugar, like $2 $3.', 'Sugar: $1 ≈ $2 $3.']],
   [/^(\d+ ml): ([\d.]+)% of your body's water\.$/, ["$1 is $2% of the water in you.", "$1 adds $2% to your body's water."]],
   [/^All (\d+ g) of it are absorbed fast\.$/, ['All $1 are taken up fast.', 'Your gut takes up all $1 fast.', '$1, absorbed fast.', 'Fast: all $1 are taken up.', 'All $1 get absorbed fast.']],
   [/^Your stomach holds (\d+ g) of it now\.$/, ['Right now $1 sit in your stomach.', 'Your stomach has all $1 now.', '$1 in your stomach now.', 'Your stomach: $1 right now.']],
   [/^Your stomach churns (\d+ g) into a paste\.$/, ['$1 get churned into a paste.', 'Your stomach mashes $1 into a paste.', 'Your stomach grinds $1 into a paste.', '$1 turn into a paste in your stomach.', 'A paste: your stomach churns $1.', 'Your stomach makes a paste of $1.']],
-  [/^Kidneys filter the (drink|food)’s (\d+ ml) of water\.$/, ['Your kidneys filter its $2 of water.', 'Its $2 of water pass your kidneys.']],
+  [/^Kidneys filter the (drink|food)’s (\d+ ml) of water\.$/, ['Your kidneys filter $2 of water.', '$2 of water pass your kidneys.']],
   [/^Its (\d+(?:\.\d+)? g) of (carbs|protein|fat) (?:are|is) taken apart\.$/, ['Its $1 of $2 get taken apart.', '$1 of $2 taken apart here.', 'Here its $1 of $2 are split up.', 'Your gut takes apart its $1 of $2.']],
   [/^(\d+) kcal in one meal\.$/, ['One meal: $1 kcal.', '$1 kcal at one sitting.', 'All at once: $1 kcal.', 'In one go: $1 kcal.']],
   [/^(.+) of (fat|carbs|protein|fiber|sugar) per serving\.$/, ['Each serving: $1 of $2.', '$1 of $2 in one serving.', 'Per serving: $1 of $2.', '$2 per serving: $1.']],
@@ -606,7 +606,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   // (a story whose own card says the range of bodies, "The alcohol is gone after about 1–4 hours.", hears no single
   // time of this body beside it: one time reference, video-narration lint "inconsistent time reference")
   // (one number per nutrient in one video: a card never says "4.7 g of carbs" where another says "5 g of carbs")
-  const NUT = /(\d+(?:\.\d+)?) ?(g|mg) of (?:natural (?:fruit |milk )?)?(carbs|fat|protein|sugar|fiber|sodium|caffeine|saturated fat|alcohol)\b/g;
+  const NUT = /(\d+(?:\.\d+)?) ?(g|mg)(?: of)? (?:natural (?:fruit |milk )?)?(carbs|fat|protein|sugar|fiber|sodium|caffeine|saturated fat|alcohol)\b/g;
   const nutsOf = (l: string) => Array.from(l.matchAll(NUT)).map((m) => [m[3], m[1]] as const);
   const shownNuts = () => { const m = new Map<string, Set<string>>(); for (const l of [...heads, ...out.flatMap((o) => o.lines)]) for (const [k, v] of nutsOf(l)) { if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(v); } return m; };
   b.clash = (l: string) => { const m = shownNuts(); return nutsOf(l).some(([k, v]) => !!m.get(k) && !m.get(k)!.has(v)); };
@@ -636,16 +636,19 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
       const keys = b.keysOf(l);
       // (no "fruit sugar" card for a food whose sugar is all added, a cola's: round 17 critic G-9)
       if (!isMust && /fruit sugar/i.test(l) && (s.numbers.sugarG?.value ?? 0) > 0 && (s.numbers.freeSugarG?.value ?? 0) >= 0.9 * s.numbers.sugarG.value) return;
+      // (a joined card whose part the headline says keeps its other part: "123 mg of caffeine." under "1 small mocha: 9
+      // teaspoons of sugar.", not "9 teaspoons of sugar, 123 mg of caffeine.")
+      if (!safety(l) && l.includes(', ')) { const parts = l.replace(/[.!?]$/, '').split(', '), rest = parts.filter((p) => !heads.some((h) => nearSame(p, h))); if (rest.length && rest.length < parts.length) { const y = `${rest.join(', ').replace(/^\w/, (ch) => ch.toUpperCase())}.`; if (okCard(y) && !b.keysOf(y).some((k) => reserved.has(k))) { const ky = b.keysOf(y); b.count(ky); keep.push(y); lines[y] = { kind: 'ladder', keys: ky, grade: gradeOf(s, ky) ?? 'B' }; return; } } }
       // (never a card that says the headline again, "14 g natural sugar." under "Melon: 14 g of natural fruit sugar.")
       if (!safety(l) && heads.some((h) => nearSame(l, h))) {
         if (!isMust) return;
-        const fb = fallbackCard(x, `${st.title} ${l}`, (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2)) ?? fallbackCard(x, 'stomach intestine fiber kidney', (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2));
+        const fb = fallbackCard(x, `${st.title} ${l}`, (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2));
         if (fb) { b.take(fb[1]); keep.push(fb[0]); lines[fb[0]] = { kind: 'ladder', keys: fb[1], grade: gradeOf(s, fb[1]), own: true }; }
         return;
       }
       // (a card that must be said but says the guess's number: another of the food's numbers in its place, or none)
       if (isMust && !safety(l) && !l.includes(', ') && keys.some((k) => reserved.has(k))) {
-        const fb = fallbackCard(x, `${st.title} ${l}`, (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2)) ?? fallbackCard(x, 'stomach intestine fiber kidney', (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2));
+        const fb = fallbackCard(x, `${st.title} ${l}`, (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2));
         if (fb) { b.take(fb[1]); keep.push(fb[0]); lines[fb[0]] = { kind: 'ladder', keys: fb[1], grade: gradeOf(s, fb[1]), own: true }; }
         return;
       }
@@ -657,7 +660,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
         if (!isMust) return;
         // (a card that must be said never keeps the guess's number either: another of the food's numbers, or none)
         if (keys.some((k) => reserved.has(k))) {
-          const fb = fallbackCard(x, `${st.title} ${l}`, (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2)) ?? fallbackCard(x, 'stomach intestine fiber kidney', (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2));
+          const fb = fallbackCard(x, `${st.title} ${l}`, (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2));
           if (fb) { b.take(fb[1]); keep.push(fb[0]); lines[fb[0]] = { kind: 'ladder', keys: fb[1], grade: gradeOf(s, fb[1]), own: true }; }
           return;
         }
@@ -709,7 +712,10 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   }
   res = res.sort((p, q) => p.min - q.min);
   // (the voice's "so what" for a card: the story's ladder rung whose number the card says)
-  const RUNG: Record<string, string> = { sugarPeakMin: 'sugarPeak', sugarBackMin: 'sugarPeak', bacPeakMin: 'bacPeak', caffeinePeakMin: 'caffeineMg', kcalPct: 'kcal', proteinDv: 'proteinG', fiberDv: 'fiberG', sodiumDv: 'sodiumMg', satFatDv: 'satFatG', 'live:bodyWater': 'waterMl' };
+  const RUNG: Record<string, string> = { sugarPeakMin: 'sugarPeak', sugarBackMin: 'sugarPeak', bacPeakMin: 'bacPeak', caffeinePeakMin: 'caffeineMg', kcalPct: 'kcal', proteinDv: 'proteinG', fiberDv: 'fiberG', sodiumDv: 'sodiumMg', satFatDv: 'satFatG', 'live:bodyWater': 'waterMl', 'rule:fatGPct': 'fatG', 'rule:carbsGPct': 'carbsG', 'rule:proteinGPct': 'proteinG', energyDensity: 'kcal', 'live:urinePeak': 'waterMl', stomachHalfMin: 'fatG' };
+  // (an energy share's "so what": the model's own words for that nutrient, no number)
+  const SHARE_SO: Record<string, string> = { 'rule:fatGPct': 'Fat is the part that leaves last.', 'rule:carbsGPct': 'Carbs are taken up first.', 'rule:proteinGPct': 'Protein becomes building blocks.' };
+  for (const li of Object.values(lines)) { const k = li.keys.find((x) => SHARE_SO[x]); if (k && !li.soWhat) li.soWhat = SHARE_SO[k]; }
   for (const li of Object.values(lines)) if (!li.soWhat) { const r = s.ladders.find((x) => li.keys.some((k) => x.effectKey === k || x.effectKey === RUNG[k])); if (r && !/\d/.test(r.soWhat)) li.soWhat = r.soWhat; }
   // (two foods of a class word their own cards differently: the food's own seed picks one of the same fact's wordings,
   // its numbers and organs kept; video-segments.test "segment texts")
@@ -730,8 +736,8 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   for (const st of res) st.lines = (st.lines ?? []).map((l, i) => {
     const li = lines[l];
     // (its own cards, and the story's numbered cards after a moment's first: the first card of a moment stays the model's)
-    if (!li || (!li.own && (li.kind !== 'ladder' || i < (st.must ?? 1) || SAFETY.test(l)))) return l;
-    const y = rephrase(l, seed0, (z) => okCard(z) && !lines[z] && z.length <= l.length + (c.cut === 'short' ? 2 : 8)); // (its numbers are the card's own: no new clash; never longer to read, the planner's stays were met with it)
+    if (!li || (!li.own && (li.kind !== 'ladder' || (i < (st.must ?? 1) && st.min <= 60) || SAFETY.test(l)))) return l;
+    const y = rephrase(l, seed0, (z) => okCard(z) && !lines[z] && !heads.some((h) => nearSame(z, h)) && !/\bits \d+ ml\b/i.test(z) && z.length <= l.length + (c.cut === 'short' ? 2 : 8)); // (its numbers are the card's own: no new clash; never longer to read, the planner's stays were met with it)
     if (y === l) return l;
     lines[y] = li; delete lines[l];
     if (st.text === l) st.text = y;
@@ -813,7 +819,7 @@ function chipsOf(c: SpineIn, b: Budget): Spine['chips'] {
   const N = c.story.numbers, out: Spine['chips'] = [];
   // (never a chip whose number the headline says: "13 g" under "250 ml of skim milk: 13 g of natural milk sugar.")
   const head = `${c.hook.line1} ${c.hook.line2}`;
-  const add = (title: string, text: string | undefined, keys: string[]) => { if (text && !b.clash(text) && keys.every((k) => N[k] && (N[k].value > 0 || k === 'kcal') && b.left(k) >= SPINE.PER_NUMBER_MAX) && !keys.some((k) => ` ${head.replace(/[:(]/g, ' ')} `.includes(` ${N[k].text} `))) { b.take(keys); out.push({ title, text, keys }); } };
+  const add = (title: string, text: string | undefined, keys: string[]) => { if (text && !b.clash(text) && ![c.hook.line1, c.hook.line2].some((h) => !!h && nearSame(text, h)) && keys.every((k) => N[k] && (N[k].value > 0 || k === 'kcal') && b.left(k) >= SPINE.PER_NUMBER_MAX) && !keys.some((k) => ` ${head.replace(/[:(.,?!]/g, ' ')} `.includes(` ${N[k].text} `))) { b.take(keys); out.push({ title, text, keys }); } };
   // (its noun said, and at least 2 % of a day: "0.1 g · 1% of the Daily Value" twice is two cards alike and says little)
   const dv = (k: string, d: string, label: string) => add(label, N[k] && N[d] && N[d].value >= 2 ? `${N[k].text} ${label.toLowerCase()} · ${N[d].text} of the Daily Value` : undefined, [k, d]);
   dv('sodiumMg', 'sodiumDv', 'Sodium'); dv('satFatG', 'satFatDv', 'Saturated fat'); dv('fiberG', 'fiberDv', 'Fiber'); dv('proteinG', 'proteinDv', 'Protein');
