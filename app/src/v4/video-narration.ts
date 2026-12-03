@@ -334,6 +334,8 @@ const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/\bCaffeine is highest (?:about )?\d+ (?:hours?|h)(?: (?:and )?\d+ (?:minutes|min))? in\b/g, 'The caffeine is at its highest now'],
   [/\b(caffeine|blood alcohol) peaks (?:[1-9]|[1-5]\d) (?:min|minutes) in\b/gi, '$1 peaks within the hour'],
   [/\bhalf leaves your stomach within (?:[1-9]|[12]\d|30) (?:min|minutes)\b/gi, 'half moves on within half an hour'],
+  [/\bhalf leaves your stomach within (?:3[1-9]|[45]\d) (?:min|minutes)\b/gi, 'half moves on within the hour'],
+  [/\b(\d+) ?% of a day's saturated fat is here\b/g, "$1% of a day's worth is here"], [/\b(\d+) ?% of 2,000 kcal\b/g, "$1% of a day's energy"],
   [/\bInsulin handles its (\d+(?:\.\d+)?) g of carbs\b/g, 'Insulin handles all $1 g'],
   [/\b(\d+(?:\.\d+)? g) of fat, the slowest part\b/g, '$1 of it, the slowest part'],
   [/\bBlood fat peaks about (\d+(?:\.\d+)? (?:h|hours?)) in\b/g, 'In your blood, it tops out about $1 in'],
@@ -824,6 +826,8 @@ export function narrationFor(n: NarrIn): NarrLine[] {
       if (v) { Object.assign(o, { text: shownText(v), say: speakable(v) }); break; }
     }
     if (!overused(out, j, nameWords).length && !out.some((o, q) => q > j && o.t < l.t + VARIETY_S && overused(out, q, nameWords).length)) continue;
+    // (phase P2: else the fact itself said another way, its numbers kept: "19 g of it, the slowest part.")
+    { const vb = variants(l.text).slice(1).find((y) => speakS(y) <= l.slotS && ![...stems(y)].some((w) => over.has(w))); if (vb) { Object.assign(l, { text: shownText(vb), say: speakable(vb) }); if (!overused(out, j, nameWords).length && !out.some((o, q) => q > j && o.t < l.t + VARIETY_S && overused(out, q, nameWords).length)) continue; } }
     const rest = out.filter((o) => o !== l);
     const once = (y: string) => !(/driv/i.test(y) && rest.some((o) => /driv/i.test(o.text)));
     const x = beats().find((y) => once(y) && !(!cmp && saysAgain(y, rest)) && speakS(y) <= l.slotS && fresh(rest, y, l.t, nameWords) && !rest.some((o) => o.text === shownText(y)) && !(l.t < revealOf(y))
@@ -835,7 +839,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
   // (phase 4l: a card line that says a word a third time in VARIETY_S is said another way when one wording leaves it,
   // "Blood sugar peaks now." for "Blood sugar peaks 30 min in.": the card still reads its minute)
   for (let j = 0; j < out.length; j++) {
-    const o = out[j], over = o.id === 'card' || !!o.card ? [...new Set(out.flatMap((x, q) => (q >= j && x.t < o.t + VARIETY_S ? overused(out, q, nameWords) : [])))] : [];
+    const o = out[j], over = o.id === 'card' || !!o.card || o.id === 'setup' || o.id === 'climax' ? [...new Set(out.flatMap((x, q) => (q >= j && x.t < o.t + VARIETY_S ? overused(out, q, nameWords) : [])))] : [];
     if (!over.length) continue;
     // (never one that drops a time a "how fast" hook asks for)
     const keepQty = FAST_Q.test(`${n.hook?.line1 ?? ''} ${n.hook?.line2 ?? ''}`);

@@ -128,6 +128,8 @@ class Budget {
   clash: (line: string) => boolean = () => false;
   /** the number card's keys: the "for you" line says another number (never "41 kcal: 2% of a day" and "2% of a day" both) */
   numberKeys = new Set<string>();
+  /** the story's cards so far: a lull's fact never reads as one of them ("194 kcal" beside "194 kcal in total.") */
+  shownLines: string[] = [];
   constructor(readonly nums: TeleNum[], readonly reserved: Set<string>) {
     // (a drink whose water is its serving, "250 ml of decaf filter coffee" with its 248 ml of water: the serving's own
     // name and first card already say that number twice)
@@ -208,7 +210,7 @@ const Q_CONTEXT: Record<string, readonly string[]> = {
 };
 const Q_NOUN: Record<string, string> = { caffeineMg: 'of caffeine', alcoholG: 'of alcohol', kcal: '', sugarG: 'of sugar', fatG: 'of fat', carbsG: 'of carbs', proteinG: 'of protein', fiberG: 'of fiber' };
 /** A well-mixed integer from a seed (FNV's low bits alone repeat across names of a class). */
-const WORDING_SALT = 11; // (fixed: the full sweeps' same-class pairs part with it, video-sameness and video-segments tests)
+const WORDING_SALT = 31; // (fixed: the full sweeps' same-class pairs part with it, video-sameness and video-segments tests)
 const mix = (x: number) => { let h = (x ^ WORDING_SALT) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
 const words = (x: string) => x.replace(/\s*\([^)]*\)/g, '').replace(/^(?:\d+(?:[.,]\d+)?|one|a|an)\s+(?:\w+\s+)?of\s+/i, '').split(/\s+/).filter(Boolean).length; // (the voice says the name without its amount)
 /** The question with one of the food's own numbers first, one the headline does not say and that does not give the answer away. */
@@ -220,7 +222,7 @@ function ownQuestion(c: SpineIn, key: string, q: string, stmt: string): string {
   // (which of them: the food's own seed, among those that fit, so two foods of a class open on different ones)
   // (a number the story's own cards say twice already is not said a third time: each number in two visuals at most)
   const inStory = (x: string) => c.chapters.filter((ch) => (ch.text ?? '').includes(N_(c.story, x)!.text)).length >= 2;
-  const ks = (Q_CONTEXT[key] ?? ['kcal', 'fatG']).filter((x) => !away.has(x) && !shown.has(x) && !!N_(c.story, x)?.text && !inStory(x) && !/\d\.\d/.test(N_(c.story, x)!.text) /* (a whole number: said fast) */ && !(c.alcohol && x === 'kcal') && (N_(c.story, x)?.value ?? 0) >= (x === 'kcal' ? 5 : 1) && !!N_(c.story, x)?.text && say(x).length <= 48 && words(say(x)) <= 10);
+  const ks = (Q_CONTEXT[key] ?? ['kcal', 'fatG']).filter((x) => !away.has(x) && !shown.has(x) && !stmt.includes(N_(c.story, x)?.text ?? '\u0000') && !!N_(c.story, x)?.text && !inStory(x) && !/\d\.\d/.test(N_(c.story, x)!.text) /* (a whole number: said fast) */ && !(c.alcohol && x === 'kcal') && (N_(c.story, x)?.value ?? 0) >= (x === 'kcal' ? 5 : 1) && !!N_(c.story, x)?.text && say(x).length <= 48 && say(x).split(/\s+/).length <= 10);
   // (never with alcohol: its hooks say their grams and its questions are the liver's, and the voice says the grams first)
   if (c.alcohol) return q;
   const k = ks.length ? ks[mix((c.seed ?? seedOf(c.name)) ^ 5) % ks.length] : undefined;
@@ -228,7 +230,7 @@ function ownQuestion(c: SpineIn, key: string, q: string, stmt: string): string {
   // (else a food's serving, the size it is about, never counted as a fact of its own: "150 g: how much saturated fat?")
   const g = N_(c.story, 'grams'), solid = /bite/i.test(c.chapters[0]?.title ?? '');
   const gq = g && solid && !shown.has('grams') && !numbersShown(stmt, [{ key: 'grams', value: g.value, unit: g.unit }]).length ? `${g.text}: ${body.charAt(0).toLowerCase()}${body.slice(1)}` : '';
-  return gq && gq.length <= 52 && words(gq) <= 10 ? gq : q;
+  return gq && gq.length <= 52 && gq.split(/\s+/).length <= 10 ? gq : q;
 }
 export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   const h = c.hook, seed = c.seed ?? seedOf(c.name), lines = [h.line1, h.line2];
@@ -240,13 +242,13 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
     // wordings by the food's name, so two foods of a class do not ask alike, video-sameness.test)
     const key = cls ? CLASS_KEY[cls] : undefined, pool0 = key ? QUESTION_POOL[key] : undefined, hq = lines[qi].trim();
     let nh = 2166136261; for (const ch of c.name) nh = Math.imul(nh ^ ch.charCodeAt(0), 16777619) >>> 0;
-    const qp = pool0 && !/\d/.test(hq) ? [hq, ...pool0.map((x) => x.replace('{bed}', c.bed))].filter((x) => words(c.name) + words(x) <= 12) : [hq];
+    const qp = pool0 && !/\d/.test(hq) ? [hq, ...pool0.map((x) => x.replace('{bed}', c.bed))].filter((x) => words(c.name) + words(x) <= (c.cut === 'short' ? 10 : 12)) : [hq];
     const q0 = qp.length ? qp[mix(nh) % qp.length] : hq;
     let q1 = key ? ownQuestion(c, key, q0, lines[1 - qi] ?? '') : '';
     // (a pool question that says the food's own number: one of the number's own wordings with another of its numbers
     // first, when there is one, so the class's videos do not ask in one template)
     if (key && pool0 && /\d/.test(hq)) { const alt = pool0.map((x) => x.replace('{bed}', c.bed)), a0 = alt[mix(nh ^ 7) % alt.length], a1 = ownQuestion(c, key, a0, lines[1 - qi] ?? ''); if (a1 !== a0 && mix(nh ^ 3) % 3 !== 0) q1 = a1; }
-    const q = q1 && words(c.name) + words(q1) <= 12 ? q1 : q0, g = key ? guessFor(c, key, q, seed) : null;
+    const q = q1 && words(c.name) + words(q1) <= (c.cut === 'short' ? 10 : 12) ? q1 : q0, g = key ? guessFor(c, key, q, seed) : null;
     if (g) return { hook: { ...h, ...(qi === 0 ? { line1: q } : { line2: q }), answer: undefined }, guess: g };
   }
   // the line that names the food stays (the headline says what it is, video-telemetry hookNamesFood); the other one, a
@@ -265,7 +267,7 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   const keys = [...cands.map((s) => s.numberKey), ...['stomachHalfMin', 'kcal', 'waterMl', 'sugarG'].filter((k) => !shown.has(k) && !away(k, lines[si] ?? '') && !obvious(k) && (N_(c.story, k)?.value ?? 0) > 0), ...(obvious('waterMl') && !shown.has('waterMl') ? ['waterMl'] : [])];
   for (const key of keys) {
     // (short enough that the voice says the food's name and the whole question in the hook's slot, video-variety)
-    const pool = QUESTION_POOL[key], k0 = mix(seed ^ key.length) % pool.length, fits = (x: string) => words(c.name) + words(x) <= 12;
+    const pool = QUESTION_POOL[key], k0 = mix(seed ^ key.length) % pool.length, fits = (x: string) => words(c.name) + words(x) <= (c.cut === 'short' ? 10 : 12);
     const q0 = [...pool.slice(k0), ...pool.slice(0, k0)].map((x) => x.replace('{bed}', c.bed)).find(fits) ?? pool[k0].replace('{bed}', c.bed);
     const q1 = ownQuestion(c, key, q0, lines[si] ?? ''), q = fits(q1) ? q1 : q0;
     const g = guessFor(c, key, q, seed);
@@ -421,7 +423,7 @@ function numberCard(c: SpineIn, b: Budget, guessKey?: string): Cand & { 2?: stri
 /** One line with the body's label ("For a 70 kg adult"): what it means for you, with a number of its own. */
 function forYouCard(c: SpineIn, b: Budget): Cand | null {
   const s = c.story, N = s.numbers, tries: Cand[] = [];
-  if (c.alcohol && N.alcoholGoneMin && N.alcoholGoneMin.value <= 1240) tries.push([`Your liver needs about ${N.alcoholGoneMin.text} for it.`, ['alcoholGoneMin']]);
+  if (c.alcohol && N.alcoholGoneMin && N.alcoholGoneMin.value <= 1440) tries.push([`Your liver needs about ${N.alcoholGoneMin.text} for it.`, ['alcoholGoneMin']]);
   if (N.sleepDelayMin && N.sleepDelayMin.value >= 1) tries.push([`Falling asleep may take ${N.sleepDelayMin.text} longer.`, ['sleepDelayMin']]);
   if (N.caffeineAtBedMg && N.caffeineAtBedMg.value >= 1) tries.push([`${N.caffeineAtBedMg.text} of caffeine left at bedtime.`, ['caffeineAtBedMg']]);
   if (N.sugarBackMin && (N.sugarPeak?.value ?? 0) >= 0.5) tries.push([`Your usual level is back after ${N.sugarBackMin.text}.`, ['sugarBackMin']]);
@@ -436,7 +438,7 @@ function forYouCard(c: SpineIn, b: Budget): Cand | null {
   // (a number no card has said yet first: "Your usual level is back after 3.5 h." after "Back to your usual level after
   // 3.5 h." says nothing new)
   const fits = tries.filter(([line, keys]) => okCard(line) && !b.clash(line) && !keys.some((k) => b.numberKeys.has(k)) && keys.every((k) => b.left(k) >= 1)), fresh = fits.filter(([, keys]) => keys.every((k) => !b.uses.get(k)));
-  const ok = fresh.length ? fresh : fits.filter(([, keys]) => !keys.includes('kcalPct')); // (never a second card of the day's share)
+  const ok = fresh.length ? fresh : fits.filter(([, keys]) => !keys.includes('kcalPct') && !keys.includes('sugarBackMin')); // (never a second card of the day's share)
   const firstTwo = ok.slice(0, Math.min(4, ok.length));
   return firstTwo.length ? firstTwo[((c.seed ?? seedOf(c.name)) >>> 11) % firstTwo.length] : null;
 }
@@ -471,14 +473,14 @@ function actionSoWhat(line: string): string | undefined {
 const REPHRASE: [RegExp, string[]][] = [
   [/^Blood alcohol peaks (.+) in\.$/, ['Blood alcohol is highest about $1 in.', 'Its blood alcohol tops out $1 in.', 'Peak blood alcohol: $1 in.', 'Blood alcohol reaches its top $1 in.', 'Its alcohol peaks in your blood $1 in.', 'Blood alcohol hits its high $1 in.', 'The blood alcohol high: $1 in.', 'Highest blood alcohol: $1 in.', '$1 in, blood alcohol is at its highest.', 'Blood alcohol is at its peak $1 in.', 'At $1 in: the blood alcohol peak.', 'Its alcohol peaks $1 in.', 'Peak blood alcohol comes $1 in.']],
   [/^Up to (\d+) ml of urine collects there\.$/, ['Your bladder fills with up to $1 ml.', 'Up to $1 ml of urine builds up there.', 'Up to $1 ml of urine wait there.', 'Your bladder holds up to $1 ml.', 'Up to $1 ml end up in your bladder.', 'Bladder: up to $1 ml.']],
-  [/^Try half: (.+)\.$/, ['Half a serving: $1.', 'Have half: $1.', 'Halve it: $1.', 'Half the amount: $1.', 'A half serving means $1.', 'Go for half: $1.', 'Just half: $1.', 'Half as much: $1.', 'Try a smaller one: half is $1.', 'Smaller glass: $1.', 'A half pour: $1.', 'Half the serving: $1.', 'Take half: $1.']],
+  [/^Try half: (.+)\.$/, ['Half a serving: $1.', 'Have half: $1.', 'Halve it: $1.', 'Half the amount: $1.', 'A half serving means $1.', 'Go for half: $1.', 'Just half: $1.', 'Half as much: $1.', 'Try a smaller one: half is $1.', 'Half the serving: $1.', 'Take half: $1.']],
   [/^A 10-minute walk after eating lowers the rise\.$/, ['After eating, a 10-minute walk lowers the rise.', 'A 10-minute walk after it lowers the sugar rise.', 'Walk 10 minutes after eating: a lower rise.', 'A lower rise: walk 10 minutes after eating.', '10 minutes of walking after eating: a lower rise.', 'Tip: a 10-minute walk after eating lowers the rise.', 'A 10-minute walk after: a lower rise.', 'Walking 10 minutes after eating lowers the rise.', 'After it, 10 minutes on foot lower the rise.']],
   [/^Any time: (?:it has|only) (.+) of caffeine\.$/, ['Any time of day: $1 of caffeine.', 'No bad time for it: $1 of caffeine.', 'Fine at any hour: $1 of caffeine.', 'Any hour works: $1 of caffeine.', 'Morning or night: $1 of caffeine.', 'Day or night: $1 of caffeine.']],
   [/^(\d+)% of a day's (fiber|saturated fat|protein|sodium) (arrives here|is here|still in you|keeps arriving)\.$/, ["Of a day's $2: $1% $3.", "$1% of a day's $2 — $3.", "$3: $1% of a day's $2.", "Of a day's worth of $2, $1% $3.", "A day's $2: $1% $3.", "$1% of a whole day's $2 $3.", "Of the day's $2, $1% $3."]],
   [/^Its (\d+(?:\.\d+)? g) of saturated fat arrive too\.$/, ['Its $1 of saturated fat come along.', '$1 of saturated fat arrive with it.', 'With it: $1 of saturated fat.', 'Along with it: $1 of saturated fat.', '$1 of saturated fat come too.', 'Also on the way: $1 of saturated fat.', 'Saturated fat arriving: $1.', '$1 of saturated fat, here too.']],
   [/^(\d+(?:\.\d+)? mg) sodium: (\d+)% of the Daily Value\.$/, ['$1 of sodium: $2% of the Daily Value.', 'Sodium: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of sodium.', '$1 sodium, $2% of a day by the label.', 'Sodium, $1: $2% of the Daily Value.', '$2% of a day of sodium: $1.', 'By the label, $1 of sodium is $2% of a day.', 'Its sodium: $1, $2% of a day.', '$1 of sodium, $2% of a day.', 'Sodium $1: $2% of the Daily Value.']],
   [/^(\d+(?:\.\d+)? g) protein: (\d+)% of the Daily Value\.$/, ['$1 of protein: $2% of the Daily Value.', 'Protein: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of protein.', '$1 protein, $2% of a day by the label.', 'Protein, $1: $2% of the Daily Value.']],
-  [/^Its (carbs|fat|protein) gives? (\d+)% of its energy\.$/, ['$2% of its energy comes from $1.', 'By energy, it is $2% $1.', 'Of its energy, $2% is $1.', '$2% of its kcal come from $1.', 'Its energy: $2% from $1.']],
+  [/^Its (carbs|fat|protein) gives? (\d+)% of its energy\.$/, ['$2% of its energy comes from $1.', 'By energy, it is $2% $1.', 'Of its energy, $2% is $1.', 'Its energy: $2% from $1.']],
   [/^Its (\d+) kcal slow your stomach down\.$/, ['Its $1 kcal keep your stomach busy.', '$1 kcal: your stomach slows down.', 'With $1 kcal, your stomach takes its time.', '$1 kcal make your stomach go slower.', 'Your stomach slows for its $1 kcal.']],
   [/^Half had left your stomach by (.+)\.$/, ['By $1, half had left your stomach.', 'Half was out of your stomach by $1.', 'Your stomach had passed on half by $1.']],
   [/^(\d+ ml) of water ≈ (.+)\.$/, ['Water: $1 ≈ $2.']],
@@ -495,7 +497,7 @@ const REPHRASE: [RegExp, string[]][] = [
   [/^(.+) of (fat|carbs|protein|fiber|sugar) per serving\.$/, ['Each serving: $1 of $2.', '$1 of $2 in one serving.', 'Per serving: $1 of $2.', '$2 per serving: $1.']],
   [/^Half of it leaves after about (.+)\.$/, ['Half is on its way after about $1.', 'About $1 in, half has left.']],
   [/^Half moves on within (.+)\.$/, ['Half is gone on within $1.', 'Within $1, half moves on.', 'Half has left within $1.']],
-  [/^Back to your usual level after (.+)\.$/, ['Your usual level again after $1.', 'After $1, back to your usual level.', 'Usual level again after $1.', '$1 later: back to your usual level.', 'Your usual level returns after $1.', 'Your usual level is back $1 in.']],
+  [/^Back to your usual level after (.+)\.$/, ['Your usual level again after $1.', 'Usual level again after $1.', '$1 later: back to your usual level.', 'Your usual level returns after $1.']],
   [/^(\d+)% of a 2,000 kcal day\.$/, ['$1% of a 2,000 kcal day, in one serving.', 'One serving: $1% of a 2,000 kcal day.', '$1% of a day of 2,000 kcal.', 'Of a 2,000 kcal day: $1%.', 'A 2,000 kcal day: $1% of it here.', 'In a 2,000 kcal day, this is $1%.', '$1% of 2,000 kcal.', 'Day share: $1% of 2,000 kcal.']],
   [/^Its (\d+(?:\.\d+)? g) of carbs become blood sugar\.$/, ['Its $1 of carbs turn into blood sugar.', '$1 of carbs end up as blood sugar.']],
   [/^It has (\d+ mg) of sodium\.$/, ['Sodium in it: $1.', '$1 of sodium in it.']],
@@ -622,7 +624,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
         // of the body, does not grow: the planner's caps were met with the old cards)
         // (one "peaks" card per story: two read as the same card, "Blood fat peaks about 3.5 h in." and "Caffeine peaks 3 h in.")
         const peaks = (y: string) => /^Blood fat peaks/.test(y) && out.some((o) => o.lines.some((l2) => l2 !== l && /\bpeaks (?:about )?\d/i.test(l2)));
-        const fits = rule ? rule[1](x).filter((y): y is Cand => !!y).filter(([line, keys]) => okCard(line) && !peaks(line) && sugarOk(x, line) && !b.clash(line) && !(keys.includes('alcoholGoneMin') && rangeGone) && !keep.includes(line) && !out.some((o) => o !== st && o.lines.includes(line)) && keys.every((k) => b.left(k) >= 1)) : [];
+        const fits = rule ? rule[1](x).filter((y): y is Cand => !!y).filter(([line, keys]) => okCard(line) && !peaks(line) && !heads.some((h) => nearSame(line, h)) && sugarOk(x, line) && !b.clash(line) && !(keys.includes('alcoholGoneMin') && rangeGone) && !keep.includes(line) && !out.some((o) => o !== st && o.lines.includes(line)) && keys.every((k) => b.left(k) >= 1)) : [];
         // (a number no card has said yet first: "Half moves on within 15 min." right after "Half leaves your stomach
         // within 15 minutes." says nothing new)
         const fresh = fits.filter(([, keys]) => keys.every((k) => k === 'grams' || (!b.uses.get(k) && !said.has(k)))), cand = rule ? pickCand(fresh.length ? fresh : fits, l, c) : undefined;
@@ -676,7 +678,8 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     if (fb) { b.take(fb[1]); lines[fb[0]] = { kind: 'ladder', keys: fb[1], grade: gradeOf(s, fb[1]), own: true }; }
     st.lines = keep.length ? keep : fb ? [fb[0]] : g0 ? [g0] : [];
     // (the first moment never left with no card: the planner would read its text again, the very words just left out)
-    if (!st.lines.length && st.min === 0) { const k0 = ['kcal', 'grams'].find((k) => (s.numbers[k]?.value ?? 0) > 0 && b.left(k) >= 1); if (k0) { const l0 = k0 === 'kcal' ? `${s.numbers.kcal.text} in total.` : `${s.numbers.grams.text} in one serving.`; b.take([k0]); st.lines = [l0]; lines[l0] = { kind: 'ladder', keys: [k0], grade: gradeOf(s, [k0]), own: true }; } }
+    if (!st.lines.length && st.min === 0) { const f0 = fallbackCard(x, 'stomach intestine fiber kidney', (k) => b.left(k), (l2) => !!lines[l2] || b.clash(l2) || heads.some((h) => nearSame(l2, h))); if (f0) { b.take(f0[1]); st.lines = [f0[0]]; lines[f0[0]] = { kind: 'ladder', keys: f0[1], grade: gradeOf(s, f0[1]), own: true }; } }
+    if (!st.lines.length && st.min === 0) { const k0 = ['kcal', 'grams'].find((k) => (s.numbers[k]?.value ?? 0) > 0 && b.left(k) >= 1 && !heads.some((h) => h.includes(s.numbers[k].text))); if (k0) { const l0 = k0 === 'kcal' ? `${s.numbers.kcal.text} in total.` : `${s.numbers.grams.text} in one serving.`; b.take([k0]); st.lines = [l0]; lines[l0] = { kind: 'ladder', keys: [k0], grade: gradeOf(s, [k0]), own: true }; } }
     if (st.must) st.must = Math.min(st.must, st.lines.length) || undefined;
   }
   // (never two cards of one moment with the same numbers: "Each serving: 36 g of carbs." and "36 g carbs.")
@@ -713,9 +716,6 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   res = res.sort((p, q) => p.min - q.min);
   // (the voice's "so what" for a card: the story's ladder rung whose number the card says)
   const RUNG: Record<string, string> = { sugarPeakMin: 'sugarPeak', sugarBackMin: 'sugarPeak', bacPeakMin: 'bacPeak', caffeinePeakMin: 'caffeineMg', kcalPct: 'kcal', proteinDv: 'proteinG', fiberDv: 'fiberG', sodiumDv: 'sodiumMg', satFatDv: 'satFatG', 'live:bodyWater': 'waterMl', 'rule:fatGPct': 'fatG', 'rule:carbsGPct': 'carbsG', 'rule:proteinGPct': 'proteinG', energyDensity: 'kcal', 'live:urinePeak': 'waterMl', stomachHalfMin: 'fatG' };
-  // (an energy share's "so what": the model's own words for that nutrient, no number)
-  const SHARE_SO: Record<string, string> = { 'rule:fatGPct': 'Fat is the part that leaves last.', 'rule:carbsGPct': 'Carbs are taken up first.', 'rule:proteinGPct': 'Protein becomes building blocks.' };
-  for (const li of Object.values(lines)) { const k = li.keys.find((x) => SHARE_SO[x]); if (k && !li.soWhat) li.soWhat = SHARE_SO[k]; }
   for (const li of Object.values(lines)) if (!li.soWhat) { const r = s.ladders.find((x) => li.keys.some((k) => x.effectKey === k || x.effectKey === RUNG[k])); if (r && !/\d/.test(r.soWhat)) li.soWhat = r.soWhat; }
   // (two foods of a class word their own cards differently: the food's own seed picks one of the same fact's wordings,
   // its numbers and organs kept; video-segments.test "segment texts")
@@ -745,6 +745,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   });
   sp.lines = lines;
   sp.pins = pinsOf(c, b);
+  b.shownLines = res.flatMap((st) => st.lines ?? []);
   sp.chips = chipsOf(c, b);
   return res;
 }
@@ -819,7 +820,7 @@ function chipsOf(c: SpineIn, b: Budget): Spine['chips'] {
   const N = c.story.numbers, out: Spine['chips'] = [];
   // (never a chip whose number the headline says: "13 g" under "250 ml of skim milk: 13 g of natural milk sugar.")
   const head = `${c.hook.line1} ${c.hook.line2}`;
-  const add = (title: string, text: string | undefined, keys: string[]) => { if (text && !b.clash(text) && ![c.hook.line1, c.hook.line2].some((h) => !!h && nearSame(text, h)) && keys.every((k) => N[k] && (N[k].value > 0 || k === 'kcal') && b.left(k) >= SPINE.PER_NUMBER_MAX) && !keys.some((k) => ` ${head.replace(/[:(.,?!]/g, ' ')} `.includes(` ${N[k].text} `))) { b.take(keys); out.push({ title, text, keys }); } };
+  const add = (title: string, text: string | undefined, keys: string[]) => { if (text && !b.clash(text) && ![c.hook.line1, c.hook.line2, ...b.shownLines].some((h) => !!h && nearSame(text, h)) && keys.every((k) => N[k] && (N[k].value > 0 || k === 'kcal') && b.left(k) >= SPINE.PER_NUMBER_MAX) && !keys.some((k) => ` ${head.replace(/[:(.,?!]/g, ' ')} `.includes(` ${N[k].text} `))) { b.take(keys); out.push({ title, text, keys }); } };
   // (its noun said, and at least 2 % of a day: "0.1 g · 1% of the Daily Value" twice is two cards alike and says little)
   const dv = (k: string, d: string, label: string) => add(label, N[k] && N[d] && N[d].value >= 2 ? `${N[k].text} ${label.toLowerCase()} · ${N[d].text} of the Daily Value` : undefined, [k, d]);
   dv('sodiumMg', 'sodiumDv', 'Sodium'); dv('satFatG', 'satFatDv', 'Saturated fat'); dv('fiberG', 'fiberDv', 'Fiber'); dv('proteinG', 'proteinDv', 'Protein');
