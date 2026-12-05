@@ -23,6 +23,7 @@ import { SAFETY, type Cut, type StopIn } from './video-plan';
 import { hookNamesFood, numbersShown, SPINE, teleNumsOf, type TeleNum } from './video-telemetry';
 import { inText, urinePeak, type BuiltLike } from './video-body';
 import { nearSame } from './video-names';
+import { bareName, speakS } from './video-narration';
 import { minutesFromU, uFromMinutes } from '../time';
 
 /** The kinds of segment (roadmap P2). Card-like kinds (ladder, number, forYou, action) are read: the planner times
@@ -204,17 +205,27 @@ function guessFor(c: SpineIn, key: string, question: string, seed: number): Spin
 /** Which of the food's own numbers a question opens with, by the number it asks about ("40 mg of caffeine: what is left
  *  at bedtime?"): two foods of a class that ask the same never ask it alike (video-sameness.test, phase 4e M5). */
 const Q_CONTEXT: Record<string, readonly string[]> = {
-  caffeineAtBedMg: ['waterMl', 'kcal'], stomachHalfMin: ['kcal', 'sugarG', 'fatG', 'proteinG', 'waterMl'], kcal: ['proteinG', 'fatG', 'carbsG', 'sugarG'],
+  caffeineAtBedMg: ['waterMl'], stomachHalfMin: ['kcal', 'sugarG', 'fatG', 'proteinG', 'waterMl'], kcal: ['proteinG', 'fatG', 'carbsG', 'sugarG'],
   sugarG: ['kcal', 'carbsG', 'fiberG'], proteinG: ['kcal', 'fatG', 'carbsG'], fiberG: ['kcal', 'carbsG'], satFatG: ['fatG', 'kcal'], sodiumMg: ['kcal', 'fatG', 'proteinG'],
   caffeineMg: ['kcal', 'sugarG'], energyDensity: ['proteinG', 'fatG'], waterMl: ['kcal', 'sugarG'], leftPct: ['kcal', 'fatG'], bloodMin: ['kcal', 'sugarG'],
 };
 const Q_NOUN: Record<string, string> = { caffeineMg: 'of caffeine', alcoholG: 'of alcohol', kcal: '', sugarG: 'of sugar', fatG: 'of fat', carbsG: 'of carbs', proteinG: 'of protein', fiberG: 'of fiber' };
 /** A well-mixed integer from a seed (FNV's low bits alone repeat across names of a class). */
-const WORDING_SALT = 31; // (fixed: the full sweeps' same-class pairs part with it, video-sameness and video-segments tests)
+const WORDING_SALT = 11; // (fixed: the full sweeps' same-class pairs part with it, video-sameness and video-segments tests)
 const mix = (x: number) => { let h = (x ^ WORDING_SALT) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
-const words = (x: string) => x.replace(/\s*\([^)]*\)/g, '').replace(/^(?:\d+(?:[.,]\d+)?|one|a|an)\s+(?:\w+\s+)?of\s+/i, '').split(/\s+/).filter(Boolean).length; // (the voice says the name without its amount)
+/** The most words the food's name and the hook's question may have together: the voice says both in the hook's slot. */
+const HOOK_SPEAK_MAX = (cut: Cut) => (cut === 'short' ? 4.2 : 4.5);
+/** True when the voice can say the food's short name and this question within the hook's slot (video-narration speakS). */
+const spokenName = (name: string) => bareName(name).split(/ with | in /)[0].replace(/ (?:made|cooked|served|topped|filled|mixed|fried|baked)$/i, '');
+const sayable = (name: string, q: string, cut: Cut) => speakS(`${spokenName(name)}: ${q}`) <= HOOK_SPEAK_MAX(cut);
 /** The question with one of the food's own numbers first, one the headline does not say and that does not give the answer away. */
+/** The question said short after a number of the food ("129 kcal: how much protein?"): the voice says it with the name. */
+const COMPACT_Q: Record<string, string> = { kcal: 'how many kcal?', sugarG: 'how much sugar?', proteinG: 'how much protein?', fiberG: 'how much fiber?', satFatG: 'how much saturated fat?',
+  sodiumMg: 'how much sodium?', caffeineMg: 'how much caffeine?', caffeineAtBedMg: 'what is left at bedtime?', stomachHalfMin: 'when is half out of your stomach?', energyDensity: 'how many kcal per 100 g?',
+  waterMl: 'how much water?', leftPct: 'how much is left tomorrow?', bloodMin: 'when is it in your blood?' };
 function ownQuestion(c: SpineIn, key: string, q: string, stmt: string): string {
+  const qIn = q;
+  if (COMPACT_Q[key] && !/\d/.test(q.replace(/\b100 g\b/g, ''))) q = `Guess: ${COMPACT_Q[key].charAt(0).toUpperCase()}${COMPACT_Q[key].slice(1)}`;
   if (/\d/.test(q.replace(/\b100 g\b/g, ''))) return q;
   const shown = new Set(numbersShown(stmt, teleNumsOf(c.story.numbers))), away = new Set([key, ...(GIVES_AWAY[key] ?? [])]);
   // (short enough for the voice to say with the food's name in the hook's slot: the question at most 48 characters)
@@ -222,15 +233,23 @@ function ownQuestion(c: SpineIn, key: string, q: string, stmt: string): string {
   // (which of them: the food's own seed, among those that fit, so two foods of a class open on different ones)
   // (a number the story's own cards say twice already is not said a third time: each number in two visuals at most)
   const inStory = (x: string) => c.chapters.filter((ch) => (ch.text ?? '').includes(N_(c.story, x)!.text)).length >= 2;
-  const ks = (Q_CONTEXT[key] ?? ['kcal', 'fatG']).filter((x) => !away.has(x) && !shown.has(x) && !stmt.includes(N_(c.story, x)?.text ?? '\u0000') && !!N_(c.story, x)?.text && !inStory(x) && !/\d\.\d/.test(N_(c.story, x)!.text) /* (a whole number: said fast) */ && !(c.alcohol && x === 'kcal') && (N_(c.story, x)?.value ?? 0) >= (x === 'kcal' ? 5 : 1) && !!N_(c.story, x)?.text && say(x).length <= 48 && say(x).split(/\s+/).length <= 10);
+  const ks = (Q_CONTEXT[key] ?? ['kcal', 'fatG']).filter((x) => !away.has(x) && !shown.has(x) && !stmt.includes(N_(c.story, x)?.text ?? '\u0000') && !!N_(c.story, x)?.text && !inStory(x) && !/\d\.\d/.test(N_(c.story, x)!.text) /* (a whole number: said fast) */ && !(c.alcohol && x === 'kcal') && (N_(c.story, x)?.value ?? 0) >= (x === 'kcal' ? 5 : 1) && !!N_(c.story, x)?.text && say(x).length <= 48 && say(x).split(/\s+/).length <= 10 && sayable(c.name, say(x), c.cut));
   // (never with alcohol: its hooks say their grams and its questions are the liver's, and the voice says the grams first)
-  if (c.alcohol) return q;
+  if (c.alcohol) return qIn;
   const k = ks.length ? ks[mix((c.seed ?? seedOf(c.name)) ^ 5) % ks.length] : undefined;
   if (k) return say(k);
   // (else a food's serving, the size it is about, never counted as a fact of its own: "150 g: how much saturated fat?")
   const g = N_(c.story, 'grams'), solid = /bite/i.test(c.chapters[0]?.title ?? '');
   const gq = g && solid && !shown.has('grams') && !numbersShown(stmt, [{ key: 'grams', value: g.value, unit: g.unit }]).length ? `${g.text}: ${body.charAt(0).toLowerCase()}${body.slice(1)}` : '';
-  return gq && gq.length <= 52 && gq.split(/\s+/).length <= 10 ? gq : q;
+  if (gq && gq.length <= 52 && gq.split(/\s+/).length <= 10 && sayable(c.name, gq, c.cut)) return gq;
+  // (else the question names what the food is, "How much sodium is in this soup?": two foods of a class part there)
+  // (its own case, from the name: "this Camembert", "this matcha")
+  const noun0 = spokenName(c.name).replace(/\s*\([^)]*\)/g, '').trim().split(/\s+/).pop()?.replace(/[^A-Za-z-]/g, '') ?? '';
+  const noun = c.name.split(/[^A-Za-z-]+/).find((w) => w.toLowerCase() === noun0.toLowerCase()) ?? noun0.toLowerCase();
+  const how = COMPACT_Q[key] && /^how (?:much|many) [a-z ]+\?$/.test(COMPACT_Q[key]) && noun.length > 2 ? `${COMPACT_Q[key].charAt(0).toUpperCase()}${COMPACT_Q[key].slice(1).replace(/\?$/, '')} ${/^how many/.test(COMPACT_Q[key]) ? 'are' : 'is'} in this ${noun}?` : '';
+  const NOUN_Q: Record<string, string> = { stomachHalfMin: `How soon does this ${noun} leave your stomach?`, bloodMin: `When is this ${noun} in your blood?`, caffeineAtBedMg: `How much caffeine of this ${noun} is left at bedtime?` };
+  const how2 = how || (noun.length > 2 ? NOUN_Q[key] ?? '' : '');
+  return how2 && sayable(c.name, how2, c.cut) ? how2 : qIn;
 }
 export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   const h = c.hook, seed = c.seed ?? seedOf(c.name), lines = [h.line1, h.line2];
@@ -242,13 +261,16 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
     // wordings by the food's name, so two foods of a class do not ask alike, video-sameness.test)
     const key = cls ? CLASS_KEY[cls] : undefined, pool0 = key ? QUESTION_POOL[key] : undefined, hq = lines[qi].trim();
     let nh = 2166136261; for (const ch of c.name) nh = Math.imul(nh ^ ch.charCodeAt(0), 16777619) >>> 0;
-    const qp = pool0 && !/\d/.test(hq) ? [hq, ...pool0.map((x) => x.replace('{bed}', c.bed))].filter((x) => words(c.name) + words(x) <= (c.cut === 'short' ? 10 : 12)) : [hq];
-    const q0 = qp.length ? qp[mix(nh) % qp.length] : hq;
+    const qp = pool0 && !/\d/.test(hq) ? [hq, ...pool0.map((x) => x.replace('{bed}', c.bed))].filter((x) => sayable(c.name, x, c.cut)) : [hq];
+    const q00 = qp.length ? qp[mix(nh) % qp.length] : hq;
+    // (a question the voice cannot say with the food's name in the hook's slot: the number's shortest wording)
+    const fitQ = (x: string) => sayable(c.name, x, c.cut), short0 = pool0 ? pool0.map((x) => x.replace('{bed}', c.bed)).filter(fitQ) : [];
+    const q0 = fitQ(q00) || !pool0 || /\d/.test(q00) ? q00 : short0.length ? short0[mix(nh ^ 11) % short0.length] : q00; // (a pool question with the food's own number stays: its number parts it from its class)
     let q1 = key ? ownQuestion(c, key, q0, lines[1 - qi] ?? '') : '';
     // (a pool question that says the food's own number: one of the number's own wordings with another of its numbers
     // first, when there is one, so the class's videos do not ask in one template)
     if (key && pool0 && /\d/.test(hq)) { const alt = pool0.map((x) => x.replace('{bed}', c.bed)), a0 = alt[mix(nh ^ 7) % alt.length], a1 = ownQuestion(c, key, a0, lines[1 - qi] ?? ''); if (a1 !== a0 && mix(nh ^ 3) % 3 !== 0) q1 = a1; }
-    const q = q1 && words(c.name) + words(q1) <= (c.cut === 'short' ? 10 : 12) ? q1 : q0, g = key ? guessFor(c, key, q, seed) : null;
+    const q = q1 && sayable(c.name, q1, c.cut) ? q1 : q0, g = key ? guessFor(c, key, q, seed) : null;
     if (g) return { hook: { ...h, ...(qi === 0 ? { line1: q } : { line2: q }), answer: undefined }, guess: g };
   }
   // the line that names the food stays (the headline says what it is, video-telemetry hookNamesFood); the other one, a
@@ -262,13 +284,15 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   const obvious = (k: string) => k === 'waterMl' && (N_(c.story, 'waterMl')?.value ?? 0) >= 0.9 * (N_(c.story, 'grams')?.value ?? Infinity); // (a glass of water's water: its name says it)
   // (a sugar-led drink's end card is its blood sugar: no bedtime caffeine question for it, round 18 category matrix)
   const sugarLed = (N_(c.story, 'sugarG')?.value ?? 0) >= 10 && (N_(c.story, 'sugarPeak')?.value ?? 0) >= 0.5 && c.caffeineMg < 100;
-  const cands: Surprise[] = c.story.surprises.filter((s) => !shown.has(s.numberKey) && !away(s.numberKey, lines[si] ?? '') && !((sugarLed || c.alcohol) && s.numberKey === 'caffeineAtBedMg') && !(c.caffeineMg >= 20 && s.numberKey === 'caffeineMg') /* (a caffeine drink says its mg on a card, round 18: never kept back as a guess) */ && s.numberKey !== 'sugarPeak' && !obvious(s.numberKey) && GFORM[s.numberKey] && QUESTION_POOL[s.numberKey]);
+  const cands: Surprise[] = c.story.surprises.filter((s) => !shown.has(s.numberKey) && !away(s.numberKey, lines[si] ?? '') && !((sugarLed || c.alcohol || c.caffeineMg < 20) && s.numberKey === 'caffeineAtBedMg') && !(c.caffeineMg >= 20 && s.numberKey === 'caffeineMg') /* (a caffeine drink says its mg on a card, round 18: never kept back as a guess) */ && s.numberKey !== 'sugarPeak' && !obvious(s.numberKey) && GFORM[s.numberKey] && QUESTION_POOL[s.numberKey]);
   // (a fallback for a story with no surprise left: its kcal, else its water, as long as they exist)
   const keys = [...cands.map((s) => s.numberKey), ...['stomachHalfMin', 'kcal', 'waterMl', 'sugarG'].filter((k) => !shown.has(k) && !away(k, lines[si] ?? '') && !obvious(k) && (N_(c.story, k)?.value ?? 0) > 0), ...(obvious('waterMl') && !shown.has('waterMl') ? ['waterMl'] : [])];
-  for (const key of keys) {
+  // (first the numbers whose question the voice can say with the name in the hook's slot; then any)
+  for (const strict of [true, false]) for (const key of keys) {
     // (short enough that the voice says the food's name and the whole question in the hook's slot, video-variety)
-    const pool = QUESTION_POOL[key], k0 = mix(seed ^ key.length) % pool.length, fits = (x: string) => words(c.name) + words(x) <= (c.cut === 'short' ? 10 : 12);
+    const pool = QUESTION_POOL[key], k0 = mix(seed ^ key.length) % pool.length, fits = (x: string) => sayable(c.name, x, c.cut);
     const q0 = [...pool.slice(k0), ...pool.slice(0, k0)].map((x) => x.replace('{bed}', c.bed)).find(fits) ?? pool[k0].replace('{bed}', c.bed);
+    if (strict && !fits(q0)) continue; // (no wording the voice can say in the hook's slot: another number to ask about)
     const q1 = ownQuestion(c, key, q0, lines[si] ?? ''), q = fits(q1) ? q1 : q0;
     const g = guessFor(c, key, q, seed);
     if (!g) continue;
@@ -297,7 +321,7 @@ const pos = (x: RuleCtx, k: string, min = 1) => (x.N[k]?.value ?? 0) >= min;
 /** A card for each generic card the beats make (video-beats): the same moment, with a number of this food. */
 const NUMBERED: [RegExp, (x: RuleCtx) => (Cand | null)[]][] = [
   // (phase P2, full tier: the last generic cards of the sweep, each with a number of this food)
-  [/^Many people feel sleepy after a big meal\.$/, (x) => [!x.c.alcohol && pos(x, 'kcal', 100) && x.N.kcalPct ? [`${t(x, 'kcal')}: ${t(x, 'kcalPct')} of a 2,000 kcal day.`, ['kcal', 'kcalPct']] : null, !x.c.alcohol && pos(x, 'kcal', 300) ? [`${t(x, 'kcal')} in one meal.`, ['kcal']] : null, pos(x, 'fatG', 5) ? [`${t(x, 'fatG')} of fat, the slowest part.`, ['fatG']] : null]],
+  [/^Many people feel sleepy after a big meal\.$/, (x) => [!x.c.alcohol && pos(x, 'kcal', 100) && x.N.kcalPct ? [`${t(x, 'kcal')}: ${t(x, 'kcalPct')} of a 2,000 kcal day.`, ['kcal', 'kcalPct']] : null, !x.c.alcohol && pos(x, 'kcal', 300) ? [`${t(x, 'kcal')} in one meal.`, ['kcal']] : null, pos(x, 'fatG', 5) ? [`${t(x, 'fatG')} of fat, the slowest part.`, ['fatG']] : null, pos(x, 'tgPeakH', 0.5) ? [`Blood fat peaks about ${t(x, 'tgPeakH')} in.`, ['tgPeakH']] : null, pos(x, 'satFatG', 1) ? [`${t(x, 'satFatG')} of saturated fat in one meal.`, ['satFatG']] : null]],
   [/^About (half|three quarters|a quarter|a third|two thirds) of the caffeine remains\.$/, (x) => [pos(x, 'caffeineAtBedMg', 1) ? [`${t(x, 'caffeineAtBedMg')} of caffeine still in you.`, ['caffeineAtBedMg']] : null]],
   [/^The urine collects in your bladder for hours\.$/, (x) => { const up = urinePeak(x.c.built); return [up && up.ml >= 20 ? [`Up to ${Math.round(up.ml)} ml of urine collects there.`, ['live:urinePeak']] : null, pos(x, 'waterMl', 50) ? [`Your kidneys filter its ${t(x, 'waterMl')} of water.`, ['waterMl']] : null]; }],
   [/^Most of the drink has been absorbed now\.$/, (x) => [pos(x, 'sodiumMg', 5) ? [`Its ${t(x, 'sodiumMg')} of sodium are in your blood.`, ['sodiumMg']] : null]],
@@ -619,6 +643,8 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     st.lines.forEach((l, i) => {
       const isMust = i < must || safety(l);
       if (genericCard(l) && !isMust) {
+        // (a moment with two cards already says enough: a third would hold the camera on its organ too long)
+        if (keep.length >= 2) { gen.push(l); return; }
         const rule = NUMBERED.find(([re]) => re.test(l.trim()));
         // (a numbered card no longer than the card it replaces first, so a moment's reading time, and a stay on one region
         // of the body, does not grow: the planner's caps were met with the old cards)
@@ -640,7 +666,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
       if (!isMust && /fruit sugar/i.test(l) && (s.numbers.sugarG?.value ?? 0) > 0 && (s.numbers.freeSugarG?.value ?? 0) >= 0.9 * s.numbers.sugarG.value) return;
       // (a joined card whose part the headline says keeps its other part: "123 mg of caffeine." under "1 small mocha: 9
       // teaspoons of sugar.", not "9 teaspoons of sugar, 123 mg of caffeine.")
-      if (!safety(l) && l.includes(', ')) { const parts = l.replace(/[.!?]$/, '').split(', '), rest = parts.filter((p) => !heads.some((h) => nearSame(p, h))); if (rest.length && rest.length < parts.length) { const y = `${rest.join(', ').replace(/^\w/, (ch) => ch.toUpperCase())}.`; if (okCard(y) && !b.keysOf(y).some((k) => reserved.has(k))) { const ky = b.keysOf(y); b.count(ky); keep.push(y); lines[y] = { kind: 'ladder', keys: ky, grade: gradeOf(s, ky) ?? 'B' }; return; } } }
+      if (!safety(l) && l.includes(', ')) { const parts = l.replace(/[.!?]$/, '').split(', '), rest = parts.filter((p) => !heads.some((h) => nearSame(p, h))); if (rest.length && rest.length < parts.length) { const y = `${rest.join(', ').replace(/^\w/, (ch) => ch.toUpperCase())}.`; if (okCard(y) && !genericCard(y) && !b.keysOf(y).some((k) => reserved.has(k))) { const ky = b.keysOf(y); b.count(ky); keep.push(y); lines[y] = { kind: 'ladder', keys: ky, grade: gradeOf(s, ky) ?? 'B' }; return; } } }
       // (never a card that says the headline again, "14 g natural sugar." under "Melon: 14 g of natural fruit sugar.")
       if (!safety(l) && heads.some((h) => nearSame(l, h))) {
         if (!isMust) return;
@@ -737,7 +763,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     const li = lines[l];
     // (its own cards, and the story's numbered cards after a moment's first: the first card of a moment stays the model's)
     if (!li || (!li.own && (li.kind !== 'ladder' || (i < (st.must ?? 1) && st.min <= 60) || SAFETY.test(l)))) return l;
-    const y = rephrase(l, seed0, (z) => okCard(z) && !lines[z] && !heads.some((h) => nearSame(z, h)) && !/\bits \d+ ml\b/i.test(z) && z.length <= l.length + (c.cut === 'short' ? 2 : 8)); // (its numbers are the card's own: no new clash; never longer to read, the planner's stays were met with it)
+    const y = rephrase(l, seed0, (z) => okCard(z) && !genericCard(z) && !lines[z] && !heads.some((h) => nearSame(z, h)) && !/\bits \d+ ml\b/i.test(z) && z.length <= l.length + (c.cut === 'short' ? 2 : 8)); // (its numbers are the card's own: no new clash; never longer to read, the planner's stays were met with it)
     if (y === l) return l;
     lines[y] = li; delete lines[l];
     if (st.text === l) st.text = y;

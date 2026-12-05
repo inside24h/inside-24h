@@ -110,6 +110,7 @@ export function speakable(s: string): string {
     .replace(/\s*&\s*/g, ' and ')
     .replace(/[~≈]\s*½\s*/g, 'about half a ') // (phase P2: an everyday anchor, "≈ ½ glass", "≈ 1½ glasses")
     .replace(/(\d)½/g, '$1 and a half')
+    .replace(/(^|[\s(])½\s+(?=[a-z])/g, '$1half a ') // (any other "½ glass", "like ½ sugar cube")
     .replace(/[~≈]\s*(?=\d)/g, 'about ')
     .replace(/(\d)\s*mg\b/g, '$1 milligrams')
     .replace(/(\d)\s*kcal\b/g, '$1 calories')
@@ -340,6 +341,8 @@ const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/\b(\d+(?:\.\d+)? g) of fat, the slowest part\b/g, '$1 of it, the slowest part'],
   [/\bBlood fat peaks about (\d+(?:\.\d+)? (?:h|hours?)) in\b/g, 'In your blood, it tops out about $1 in'],
   [/\bIts (?:fat|carbs|protein) gives? (\d+) ?% of its energy\b/g, 'That is $1% of its energy'],
+  [/\bIts energy: (\d+) ?% from (?:fat|carbs|protein)\b/g, '$1% of its energy'], [/\b(\d+) ?% of its energy comes from (?:fat|carbs|protein)\b/g, '$1% of its energy'],
+  [/\bBy energy, it is (\d+) ?% (?:fat|carbs|protein)\b/g, '$1% of its energy'], [/\bOf its energy, (\d+) ?% is (?:fat|carbs|protein)\b/g, '$1% of its energy'],
   // (a comparison reads a side's card after its name: the same card a little shorter fits the slot)
   [/\byour stomach holds (\d+(?:\.\d+)? g) of it now\b/gi, 'your stomach holds $1'], [/\ball (\d+(?:\.\d+)? g) of it are absorbed fast\b/gi, 'all $1 absorbed fast'],
   [/\bits (\d+(?:\.\d+)? g) of carbs are taken apart\b/gi, '$1 of carbs taken apart'], [/\b(\d+(?:\.\d+)? g) of (carbs|fat|protein|fiber|sugar) per serving\b/g, '$1 of $2'],
@@ -412,7 +415,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
   // A question over the name is said name first; else "Ham sub: what is left of it a day later?"; a pool line too.
   // (the name without its amount: "1 slice of pizza with salami" → "Pizza with salami"; the amount is on the hook card)
   const bare = bareName;
-  const named = (cmp ? (n.names ?? ['', '']) : [n.name ?? '']).map(bare).filter((x) => x && (cmp ? !/\d\s*(?:ml|g|l|oz|×|x)\b/i.test(x) : !/\d/.test(x))); // (v22: a comparison keeps "2% milk")
+  const named = (cmp ? (n.names ?? ['', '']) : [n.name ?? '']).map(bare).filter((x) => x && !/\d\s*(?:ml|g|l|oz|×|x)\b/i.test(x)); // (v22: a comparison keeps "2% milk"; phase P2: a single too, "2% milk: 129 kcal: …")
   // v22: a comparison's hook names BOTH foods first ("Cod or muffin: which leaves first?", "Cod versus muffin: …")
   const lead = cmp ? (named.length === 2 ? `${named[0]} ${n.guess ? 'or' : 'versus'} ${lower1(named[1])}` : '') : (named[0] ?? '').split(/ with | in /)[0].replace(/ (?:made|cooked|served|topped|filled|mixed|fried|baked)$/i, ''); // (master audit 2026-11-12, C18: never "Oatmeal made:")
   const nameFirst = (x: string) => !lead || (cmp ? named.every((nm) => namesFirst(x, [nm])) : namesFirst(x, named));
@@ -517,7 +520,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     const t = hit !== undefined ? hit + IMPACT_POST_S + 0.1 : sp.t0 + CARD_LEAD_S, late = hit !== undefined ? 99 : CARD_DELAY_S;
     // (phase P2: a numbered card of the spine gets its "so what" after it, no number of its own, never a "Boom.")
     const sw = !cmp && sp.a ? n.plan.spine?.lines[sp.a]?.soWhat : undefined;
-    if (sw && sp.t1 - sp.t0 >= 3.4) cands.push({ id: 'seg', t: Math.max(t, sp.t0 + 2.4), until: nx ? nx.t0 - GAP_S : sp.t1 + 0.3, delay: 99, options: [sw], source: '' }); // (it may run on after its card: it says no number)
+    if (sw && sp.t1 - sp.t0 >= 3.4) cands.push({ id: 'seg', t: Math.max(t, sp.t0 + 2.4, sp.t1 - 1.0), until: nx ? nx.t0 - GAP_S : sp.t1 + 0.3, delay: 99, options: [sw], source: '' }); // (it may run on after its card: it says no number)
     // a long moment gets a short beat after its card
     else if (sp.t1 - sp.t0 >= BEAT_MIN_SPAN_S) cands.push({ id: 'beat', t: Math.max(t, sp.t0 + 3.2), until: sp.t1 - 0.2, delay: 99, options: beats(`${sp.title} ${sp.a} ${sp.b}`), source: '' });
     // v21: a stretch with no card after this one (the bodies just move on) gets a short beat, not silence
@@ -730,6 +733,9 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     // itself says the end card's number
     const close = !text && !cmp && n.arc && t > outro - 12 && t < outro ? n.arc.answer.find((x) => !/accounted for/.test(x) && fitsAny(x) && wordsOf(x) <= SLOT_WORDS.day && !out.some((o) => o.id === 'day' || o.text === x || repeats(x, o.text) || (Math.abs(o.t - t) < 12 && [...stems(x)].some((w) => stems(o.text).has(w))))) : undefined;
     if (close) { out.splice(i + 1, 0, { id: 'day', t, slotS: slot, text: shownText(close), say: speakable(close), source: '' }); guard++; continue; }
+    // (phase P2: before the reveal of a guess, the voice asks for the viewer's pick, no number)
+    const gq = !text && !cmp && n.plan.spine?.guess && t < n.plan.spine.revealT && t > n.plan.spine.revealT - 9 ? ['Your pick: A, B or C?', 'A, B or C? Lock it in.'].find((x) => !out.some((o) => o.text === x) && fitsAny(x)) : undefined;
+    if (gq) { out.splice(i + 1, 0, { id: 'seg', t, slotS: slot, text: shownText(gq), say: speakable(gq), source: '' }); guard++; continue; }
     // (phase P2: else what the last card of the spine read before this pause means, when the voice has not said it)
     const swl = !text && !cmp && n.plan.spine ? out.filter((o) => o.t < t && !!o.card && !!n.plan.spine!.lines[o.card]?.soWhat).pop() : undefined, sw = swl ? n.plan.spine!.lines[swl.card!].soWhat! : '';
     if (sw && !out.some((o) => o.text === sw) && fits(sw)) { out.splice(i + 1, 0, { id: 'seg', t, slotS: slot, text: shownText(sw), say: speakable(sw), source: '' }); guard++; continue; }
@@ -887,7 +893,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     if (after > 2.2 && sh > 0.05 && (pv.id === 'answer' || pv.id === 'day')) { pv.t += sh; pv.slotS = loop.t - GAP_S - pv.t; }
   }
   // (phase P2: a close that is no reveal's answer comes a little earlier when a long pause stands before it)
-  if (!cmp) { const k = out.findIndex((o) => o.id === 'answer' && !/^(?:The answer|It's [A-C]\.)/.test(o.text)); if (k > 0) { const l = out[k], pe = out[k - 1].t + speakS(out[k - 1].text), gap = l.t - pe; const after = (out[k + 1]?.t ?? outro) - l.t - speakS(l.text); if (gap > 2.0 && gap > after && !/\d/.test(l.text) && !hushed(pe, l.t)) { const sh = (gap - Math.max(0, after)) / 2; l.t -= sh; l.slotS += sh; } } }
+  if (!cmp) { const k = out.findIndex((o) => o.id === 'answer' && !/^(?:The answer|It's [A-C]\.)/.test(o.text)); if (k > 0) { const l = out[k], pe = out[k - 1].t + speakS(out[k - 1].text), gap = l.t - pe; const after = (out[k + 1]?.t ?? outro) - l.t - speakS(l.text); if (gap > 2.0 && gap > after && !/\d/.test(l.text) && !hushed(pe, l.t)) { const a0 = Math.max(0, after), sh0 = Math.max((gap - a0) / 2, gap - 2.0), sh = a0 + sh0 <= 2.4 ? sh0 : (gap - a0) / 2; l.t -= sh; l.slotS += sh; } } }
   for (let i = 0; i < out.length; i++) { const nx = out[i + 1]; if (nx) out[i].slotS = Math.min(out[i].slotS, nx.t - GAP_S - out[i].t); }
   return out;
 }

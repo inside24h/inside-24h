@@ -104,7 +104,7 @@ export const FACT_SHORT: Record<FactKind, readonly string[]> = {
   water: ['{n} ml of water.', 'Water: {n} ml.', '{n} ml of fluid.', 'It brings {n} ml of water.', '{n} ml of water inside.'],
   grams: ['{n} g in all.', 'Weight: {n} g.', '{n} g of food.', 'It weighs {n} g.', '{n} g, all told.'], lowKcal: ['Only {n} kcal.', 'Just {n} kcal.'], lowCaffeine: ['{n} mg of caffeine.', 'Caffeine: {n} mg.'],
   sodium: ['{n} mg of sodium.', 'Sodium: {n} mg.', 'It has {n} mg of sodium.'], carbs: ['{n} g of carbs.', 'Carbs: {n} g.', 'It has {n} g of carbs.', '{n} g of carbs inside.'],
-  satFat: ['{n} g saturated fat.', 'Saturated: {n} g.', '{n} g of it saturated.'], stomach: ['Half out in {n} minutes.', 'Half gone in {n} minutes.', 'Half through in {n} minutes.', '{n} minutes, half out.'],
+  satFat: ['{n} g saturated fat.', 'Saturated: {n} g.', '{n} g of it saturated.', 'Saturated fat in it: {n} g.', 'It brings {n} g of saturated fat.'], stomach: ['Half out in {n} minutes.', 'Half gone in {n} minutes.', 'Half through in {n} minutes.', '{n} minutes, half out.'],
   stdDrinks: ['{n} standard drink{s}.', 'That is {n} standard drink{s}.'], bacPeak: ['Alcohol peak: {n} {u} in.', 'Blood alcohol highest at {n} {u}.'],
   clearH: ['{n} hours to clear the alcohol.', 'Alcohol cleared in {n} hours.'], liverRate: ['Liver pace: {n} g an hour.', 'The liver clears {n} g an hour.'],
   limitUS: ['Past the US 0.08 limit.'], limitEU: ['Over Europe’s 0.05 limit.'], reaction: ['Slower reactions at the peak.'],

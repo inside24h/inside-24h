@@ -819,6 +819,15 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
     const pk = fx1.peakMin ?? 0, ms = [...plan.stops.filter((x) => x > pk && x < 1440), ...plan.stops.filter((x) => x > 0 && x <= pk)];
     for (const m of ms.slice(0, 4)) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...(perceive ? { ...fx1, perceive } : fx1), lullsAt: [m] }); if (alt.frames.some((f) => f.lull) && alt.seconds <= LENGTH[cut].max + 1e-6 && alt.seconds >= LENGTH[cut].min - 0.05) { plan = alt; break; } }
   }
+  // (phase P2: a stay on one region the layout left over its cap is broken by a lull in it, when the cut still fits)
+  if (spine && perceive) {
+    const overOf = (p: Plan) => { const runs = perceivedRuns(p.frames.filter((f) => f.phase === 'main').map((f) => ({ t: f.t, rs: seen(f) }))), cap = regionMaxS(p.seconds); const worst = [...runs].sort((x, y) => y.s - x.s)[0]; return worst && worst.s > cap - 0.3 ? worst : undefined; };
+    const o = overOf(plan);
+    if (o) {
+      const ms = [...new Set(plan.frames.filter((f) => f.t >= o.at && f.t <= o.at + o.s && (f.stop ?? 0) > 0).map((f) => f.stop!))];
+      for (const m of ms.slice(0, 4)) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, lullsAt: [m] }); if (alt.seconds <= LENGTH[cut].max + 1e-6 && alt.seconds >= LENGTH[cut].min - 0.05 && !overOf(alt)) { plan = alt; break; } }
+    }
+  }
   // (phase 4j, critique M6: a lull says how much the body has taken up so far, never 3-4 s without a card)
   // (phase 4k, critique M2: "TAKEN UP SO FAR / 28 of 164 kcal" in a video about alcohol: with alcohol the lull counts the
   // drink taken up, in ml, from the route model; kcal only when the hook asks about them)
