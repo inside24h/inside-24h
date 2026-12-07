@@ -10,14 +10,14 @@
 .bfilter input { width: 100%; box-sizing: border-box; background: var(--bg, #070c13); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 13px 14px; font: 16px var(--body); outline: 0; }
 .bfilter input:focus { border-color: var(--accent); }
 .bscroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 12px max(24px, env(safe-area-inset-bottom)); }
-.bscroll h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 6px 6px; background: var(--raised, #0c131d); font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.bscroll h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 6px 6px; background: var(--raised, #0c131d); font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
 .bscroll h3 small { color: var(--mute); margin-left: 6px; }
 .bscroll ul { list-style: none; margin: 0; padding: 0; }
 .bscroll li button { width: 100%; min-height: 56px; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; cursor: pointer; font: 15px var(--body); }
 .bscroll li button:hover, .bscroll li button:focus-visible { background: rgba(92, 211, 255, .1); outline: 0; }
 .bscroll li i { width: 12px; height: 12px; border-radius: 50%; }
-.bn small { display: block; font: 11.5px var(--mono); color: var(--mute); margin-top: 2px; }
-.bscroll .rtag { font: 11px var(--mono); padding: 3px 8px; border-radius: 999px; }
+.bn small { display: block; font: 12px var(--mono); color: var(--mute); margin-top: 2px; }
+.bscroll .rtag { font: 12px var(--mono); padding: 3px 8px; border-radius: 999px; }
 .bscroll .rtag.ready { color: #04070c; background: var(--lvA); } .bscroll .rtag.research { color: var(--mute); border: 1px solid var(--line2); }
 .bempty { color: var(--mute); text-align: center; padding: 32px 8px; }
 .results li.seeall { display: block; padding: 0; position: sticky; bottom: -6px; margin-top: 4px; background: var(--raised); }

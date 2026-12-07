@@ -4,6 +4,7 @@ import AppV4 from './AppV4';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { load3d } from './lazy3d';
 import { prefetchUi } from './lazyUi';
+import { pathHash } from './deeplink';
 import '../assets/fonts/fonts.css';
 import './v4.css';
 import './mobile.css';
@@ -23,6 +24,9 @@ function Crashed() {
 // The 3D part (three.js + the body model) is the heaviest download. A link that opens a food (#q=, #m=, #p=, #t=,
 // #compare=) needs it at once; otherwise it starts right after the first paint, while people read the start screen.
 // (Single-file build: it is already inlined, so this just resolves.)
+// Phase P3: served at a static page's address (/food/<slug>/, /compare/<a>-vs-<b>/: the host falls back to the app when
+// that page is not there), open that food: the address becomes the usual hash link first.
+if (!location.hash) { const h = pathHash(location.pathname); if (h) try { history.replaceState(null, '', `/${h}`); } catch { /* sandboxed */ } }
 const opensFood = /(?:^#|&)(?:q|m|p|t|compare)=/.test(location.hash);
 if (opensFood) load3d().catch(() => { /* AppV4 retries when it mounts the canvas */ });
 

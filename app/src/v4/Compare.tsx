@@ -18,13 +18,9 @@ const SHORT = { energy: 'Blood sugar', heart: 'Heart', water: 'Water', brain: 'B
 const LINE = ['#ffc83d', '#5cd3ff'];
 
 // everyday questions people actually argue about
-export const PAIRS: [string, string][] = [
-  // (round 5: the same amount of water as the can, so the race out of the stomach is fair)
-  ['1 can of cola', '330 ml of water'], ['1 can of cola', 'diet cola'], ['orange juice', '1 orange'],
-  ['beer', 'glass of red wine'], ['doughnut', '1 apple'], ['white bread', 'rye bread'],
-  ['espresso', 'energy drink'], ['cornflakes', 'oatmeal'], ['potato chips', 'almonds'],
-  ['milk chocolate', 'dark chocolate'], ['white rice', 'lentils'], ['coffee with milk', 'cappuccino'],
-];
+// (phase P3: the list lives in story/versus-curated.ts, next to the curated versus pages it also feeds)
+export { PAIRS } from './story/versus-curated';
+import { PAIRS } from './story/versus-curated';
 
 function Column({ a, k, unit }: { a: Analysis; k: number; unit: Profile['glucoseUnit'] }) {
   return (

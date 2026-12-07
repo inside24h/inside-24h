@@ -12,6 +12,8 @@ import type { Browse as BrowseT } from './Browse';
 import type { MomentShare as MomentShareT } from './MomentShare';
 import type { StoryCard as StoryCardT } from './story/StoryCard';
 import type { BodyScoreMethod as BodyScoreMethodT } from './story/BodyScoreMethod';
+import type { StoryPanel as StoryPanelT } from './StoryPanel';
+import type { Passport as PassportT } from './Passport';
 
 const loaders = {
   Compare: () => import('./Compare').then((m) => ({ default: m.Compare })),
@@ -24,6 +26,9 @@ const loaders = {
   // phase P1: the Food Story (the calm view's Story card) and the Body Score method in "How we know"
   StoryCard: () => import('./story/StoryCard').then((m) => ({ default: m.StoryCard })),
   BodyScoreMethod: () => import('./story/BodyScoreMethod').then((m) => ({ default: m.BodyScoreMethod })),
+  // phase P3 (first-load diet): the detail panels shown once a food is open
+  StoryPanel: () => import('./StoryPanel').then((m) => ({ default: m.StoryPanel })),
+  Passport: () => import('./Passport').then((m) => ({ default: m.Passport })),
 };
 
 function onDemand<C extends (props: never) => unknown>(load: () => Promise<{ default: C }>) {
@@ -41,6 +46,8 @@ export const Browse = onDemand<typeof BrowseT>(loaders.Browse);
 export const MomentShare = onDemand<typeof MomentShareT>(loaders.MomentShare);
 export const StoryCard = onDemand<typeof StoryCardT>(loaders.StoryCard);
 export const BodyScoreMethod = onDemand<typeof BodyScoreMethodT>(loaders.BodyScoreMethod);
+export const StoryPanel = onDemand<typeof StoryPanelT>(loaders.StoryPanel);
+export const Passport = onDemand<typeof PassportT>(loaders.Passport);
 
 /** Fetch every on-demand part in the background (call when idle). */
 export function prefetchUi() {

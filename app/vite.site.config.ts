@@ -13,6 +13,8 @@ import type { OutputBundle, OutputChunk } from 'rollup';
 // - the stylesheet does not block the shell's first paint; on-demand UI (Compare, Browse...) is in small chunks.
 
 const DEEP_LINK = String.raw`/(?:^#|&)(?:q|m|p|t|compare)=/`; // keep in sync with src/v4/main.tsx
+// phase P3: the app served at a static page's address opens that food too (src/v4/deeplink.ts pathHash)
+const FOOD_PATH = String.raw`/^\/(?:food|compare)\/[a-z0-9.-]+\/?$/i`;
 
 function collectImports(bundle: OutputBundle, name: string, seen = new Set<string>()): Set<string> {
   const c = bundle[name] as OutputChunk | undefined;
@@ -38,7 +40,7 @@ function siteHints(): Plugin {
       // chunks the 3D part needs that the entry does not already load
       const have = collectImports(bundle, entry!.fileName);
       const sceneJs = [...collectImports(bundle, scene!.fileName)].filter((f) => !have.has(f)).map((f) => base + f);
-      const deepLink = `<script>/* a link that opens a food needs the 3D at once: fetch it alongside the UI */(function(){try{if(!${DEEP_LINK}.test(location.hash))return;var h=document.head;${JSON.stringify(sceneJs)}.forEach(function(u){var l=document.createElement('link');l.rel='modulepreload';l.href=u;h.appendChild(l)});var g=document.createElement('link');g.rel='preload';g.as='fetch';g.crossOrigin='anonymous';g.href=${JSON.stringify(base + glb!.fileName)};h.appendChild(g)}catch(e){}})()</script>`;
+      const deepLink = `<script>/* a link that opens a food needs the 3D at once: fetch it alongside the UI */(function(){try{if(!${DEEP_LINK}.test(location.hash)&&!${FOOD_PATH}.test(location.pathname))return;var h=document.head;${JSON.stringify(sceneJs)}.forEach(function(u){var l=document.createElement('link');l.rel='modulepreload';l.href=u;h.appendChild(l)});var g=document.createElement('link');g.rel='preload';g.as='fetch';g.crossOrigin='anonymous';g.href=${JSON.stringify(base + glb!.fileName)};h.appendChild(g)}catch(e){}})()</script>`;
       // Font preload is opt-in (SITE_FONT_PRELOAD=1): measured on Slow 4G it delayed the shell's first paint by ~180 ms
       // (Chrome briefly holds rendering for preloaded fonts) and the UI by ~180 ms (bandwidth taken from the main JS).
       // Fonts use font-display: swap, so without it the text simply appears in the fallback font first.

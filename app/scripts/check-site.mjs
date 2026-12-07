@@ -40,4 +40,29 @@ if (process.argv.includes('--unused')) for (const n of unused) console.log(`unus
 if (process.argv.includes('--used')) for (const n of used) console.log(`used ${n}`);
 for (const m of missing) console.error(`MISSING ${m.n} (referenced from ${m.from})`);
 if (!used.length) { console.error('no asset is referenced: is site/index.html the split build?'); process.exit(1); }
-process.exit(missing.length ? 1 : 0);
+
+// ---- phase P3: the static pages (site/food/…, site/compare/…, site/method/) ----
+// Each must have a title, a meta description, a canonical link, a robots tag, an og:image and parseable JSON-LD; every
+// local file it references must exist. A page on the shared /og.png (its own image not generated yet) is a warning.
+const pageFiles = [];
+for (const top of ['food', 'compare', 'method']) {
+  const d = path.join(SITE, top);
+  if (!fs.existsSync(d)) continue;
+  if (fs.existsSync(path.join(d, 'index.html'))) pageFiles.push(path.join(d, 'index.html'));
+  for (const sub of fs.readdirSync(d)) { const f = path.join(d, sub, 'index.html'); if (fs.existsSync(f)) pageFiles.push(f); }
+}
+let pageBad = 0, ogShared = 0, noindex = 0;
+for (const f of pageFiles) {
+  const src = fs.readFileSync(f, 'utf8'), rel = path.relative(SITE, f).replace(/\\/g, '/');
+  const need = { title: /<title>[^<]{10,}<\/title>/, description: /<meta name="description" content="[^"]{40,}">/, canonical: /<link rel="canonical" href="[^"]+">/, robots: /<meta name="robots" content="(?:no)?index, follow">/, 'og:image': /<meta property="og:image" content="[^"]+">/, h1: /<h1>[^<]+<\/h1>/ };
+  for (const [k, re] of Object.entries(need)) if (!re.test(src)) { console.error(`PAGE ${rel}: no ${k}`); pageBad++; }
+  const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(src);
+  try { if (!ld || !JSON.parse(ld[1])['@graph']) throw new Error('no @graph'); } catch (e) { console.error(`PAGE ${rel}: JSON-LD ${e.message}`); pageBad++; }
+  if (/content="noindex/.test(src)) noindex++;
+  const og = /<meta property="og:image" content="(?:https?:\/\/[^/"]+)?\/([^"]+)">/.exec(src)?.[1];
+  if (og === 'og.png') { if (/^(food|compare)\/[^/]+\//.test(rel)) ogShared++; }
+  for (const m of src.matchAll(/(?:href|src|content)="(?:https?:\/\/[^/"]+)?\/((?:og|assets)\/[^"]+|og\.png)"/g)) if (!fs.existsSync(path.join(SITE, m[1]))) { console.error(`PAGE ${rel}: MISSING /${m[1]}`); pageBad++; }
+  for (const m of src.matchAll(/href="(\/(?:food|compare|method)\/[^"#]*)"/g)) if (!fs.existsSync(path.join(SITE, m[1], 'index.html'))) { console.error(`PAGE ${rel}: broken link ${m[1]}`); pageBad++; }
+}
+console.log(`static pages: ${pageFiles.length} (${noindex} noindex)${ogShared ? `; warning: ${ogShared} use the shared /og.png (no own preview image yet: node scripts/make-og-pages.mjs)` : ''}`);
+process.exit(missing.length || pageBad ? 1 : 0);

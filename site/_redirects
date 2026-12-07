@@ -1,1 +1,5 @@
+/food/*  /food/:splat  200
+/compare/*  /compare/:splat  200
+/method/*  /method/:splat  200
+/og/*  /og/:splat  200
 /*  /index.html  200

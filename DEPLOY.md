@@ -57,6 +57,29 @@ Tada `og:image`, `og:url` i `twitter:image` postanu apsolutni (Facebook, LinkedI
 a uz `robots.txt` nastane i `sitemap.xml`. Bez `SITE_URL` oznake ostaju relativne (WhatsApp/iMessage i dalje rade) i
 skripta ispiše napomenu. Kod je u `app/scripts/site-meta.mjs`.
 
+## Your domain: SITE_URL (jedno mjesto, faza P3)
+Stranica još nema domenu i **sve radi bez nje**: statične stranice (`/food/…`, `/compare/…`, `/method/`), JSON-LD i
+slike za pregled linka grade se normalno, `canonical` i `og:url` su relativni (`/food/cola/`), JSON-LD nema `url`, a
+`sitemap.xml` se ne piše (skripta ispiše napomenu). Kad izabereš domenu, postavi je **samo ovdje**, prije builda:
+```
+$env:SITE_URL='https://tvoja-domena.com'
+npx vite build --config vite.site.config.ts
+npx vite build --config vite.pages.config.ts
+node scripts/make-site-split.mjs
+node scripts/check-site.mjs
+```
+Tada se sami uključe: apsolutni `canonical`, `og:url`, `og:image`, `twitter:image`, `url` u JSON-LD-u, `sitemap.xml`
+(početna + sve indeksirane stranice, s datumom zadnje izmjene) i redak `Sitemap:` u `robots.txt`. Ništa drugo se ne mijenja.
+
+Statične stranice (P3): `npx vite build --config vite.pages.config.ts` napravi `dist-pages/prerender.mjs`, a
+`make-site-split.mjs` iz njega piše `site/food/<hrana>/`, `site/compare/<a>-vs-<b>/`, `site/method/`, `site/food/` i
+`site/compare/`. Usporedbe dolaze **samo** s popisa u `app/src/v4/story/versus-curated.ts` (uredi ga po želji).
+Datum „Last updated“ je `CONTENT_UPDATED` u `app/src/v4/pages/site.ts`.
+Vlastite slike za pregled linka (nije obavezno; bez njih stranice koriste `og.png`): `node scripts/make-og-pages.mjs`
+(jedan preglednik, jedna slika za drugom, preskače nepromijenjene; `I24_SKIP_OG=1` ga preskače), pa opet
+`node scripts/make-site-split.mjs`. Nakon prve objave na Cloudflare Pages provjeri da `/food/cola/` pokazuje statičnu
+stranicu, a ne aplikaciju (pravila u `_redirects` su postavljena za to).
+
 ## Sigurnosna zaglavlja — audit C10
 `make-site.mjs` i `make-site-split.mjs` pišu `site/_headers` (Netlify i Cloudflare Pages ga čitaju sami) s:
 Content-Security-Policy, X-Content-Type-Options, Referrer-Policy, X-Frame-Options, Permissions-Policy i

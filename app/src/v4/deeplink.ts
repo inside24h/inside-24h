@@ -4,7 +4,7 @@
 // MEALS: #m=hamburger+fries*2+cola (food ids, *servings or *grams g; food/meal.ts). Exact and short; old meal links
 // written as text (#q=118 g Banana + 250 g Milk) still open through the text parser.
 import { MAX_MIN } from '../time';
-import { baseOf, deriveFood, foodKey, isPlain, parseMeal, readPace, servingPart, sizesOf, type Choice, type Part } from './food/parse';
+import { baseOf, deriveFood, FOOD_BY_ID, foodKey, isPlain, parseMeal, readPace, servingPart, sizesOf, type Choice, type Part } from './food/parse';
 import { cleanPace, mealCode, mealFromCode } from './food/meal';
 
 export type View = 'simple' | 'full' | 'detailed';
@@ -183,3 +183,22 @@ export const linkFor = (parts: Part[]): Pick<Link, 'q' | 'm' | 'v' | 'add' | 'on
   const f = p.food;
   return { q: mealText([servingPart(baseOf(f), 1)]), v: f.v, add: f.add ? Object.entries(f.add).map(([k, x]) => `${k}${x}`).join(' ') : undefined, on: f.on?.join(' ') };
 };
+
+// ---- phase P3: page addresses ----
+/** The app's hash for a static page's address, so the app opens on that food or pair when it is served at one
+ *  ("/food/cola/" → "#q=cola", "/compare/cola-vs-water/" → "#q=cola&vs=glass+of+water", a variant
+ *  "/food/beer.radler/" → "#q=beer&v=radler"); null for any other path or an unknown food. */
+export function pathHash(pathname: string): string | null {
+  const m = /^\/(food|compare)\/([a-z0-9.-]+)\/?$/.exec(pathname.toLowerCase());
+  if (!m) return null;
+  const one = (slug: string): Part[] => {
+    const [id, v] = slug.split('.');
+    const f = own(FOOD_BY_ID, id);
+    if (!f) return [];
+    return [servingPart(v ? deriveFood(f, { v }) : f, 1)];
+  };
+  if (m[1] === 'food') { const p = one(m[2]); return p.length ? writeLink({ ...linkFor(p) }) : null; }
+  const [a, b] = m[2].split('-vs-');
+  const pa = a ? one(a) : [], pb = b ? one(b) : [];
+  return pa.length && pb.length ? writeLink({ q: mealText(pa), vs: mealText(pb) }) : null;
+}

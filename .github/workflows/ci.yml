@@ -33,8 +33,10 @@ jobs:
         run: npx vite build --config vite.v4.config.ts
       - name: Committed site/ - every asset reference resolves
         run: node scripts/check-site.mjs
-      - name: Build site (split) and check it the same way
+      - name: Build site (split) + static pages (phase P3) and check it the same way
         run: |
           npx vite build --config vite.site.config.ts
+          npx vite build --config vite.pages.config.ts
           node scripts/make-site-split.mjs
           node scripts/check-site.mjs
+          node scripts/check-fonts.mjs

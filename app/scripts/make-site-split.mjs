@@ -7,8 +7,14 @@
 // only then removed from site/assets. `--no-prune` keeps everything (the old behaviour). Then run
 // `node scripts/check-site.mjs` to prove every reference still resolves.
 // og.png (link preview) is made separately by scripts/make-og.ps1.
+// Phase P3 (2026-12-06): it also writes the static pages (site/food/<slug>/, site/compare/<a>-vs-<b>/, site/method/,
+// site/food/, site/compare/) from dist-pages/prerender.mjs (`npx vite build --config vite.pages.config.ts` first), uses a
+// page's own preview image when site/og/<key>.png exists (scripts/make-og-pages.mjs, optional), and, with SITE_URL,
+// lists every indexable page in sitemap.xml. At the end it prints the first-load table and the sitemap count.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { pathToFileURL } from 'node:url';
 import { absolutize, siteUrl, writeHostFiles } from './site-meta.mjs';
 
 const SRC = 'dist-site', OUT = '../site';
@@ -24,11 +30,27 @@ for (const f of fs.readdirSync(`${SRC}/assets`)) {
   fs.copyFileSync(path.join(SRC, 'assets', f), path.join(OUT, 'assets', f));
   bytes += fs.statSync(path.join(OUT, 'assets', f)).size; n++;
 }
-// every path serves the app (deep links like /#q=banana work anyway, this covers /anything)
-fs.writeFileSync(`${OUT}/_redirects`, '/*  /index.html  200\n');
+// ---- phase P3: the static pages ----
+const PRE = 'dist-pages/prerender.mjs';
+if (!fs.existsSync(PRE)) { console.error('Run `npx vite build --config vite.pages.config.ts` first (the static pages).'); process.exit(1); }
+const pre = await import(pathToFileURL(path.resolve(PRE)).href);
+const ogOf = (key) => (fs.existsSync(path.join(OUT, 'og', `${key}.png`)) ? `/og/${key}.png` : null);
+const pages = pre.buildPages({ site: SITE, og: ogOf });
+let ogMissing = 0;
+for (const p of pages) {
+  const dir = path.join(OUT, ...p.path.split('/').filter(Boolean));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), p.html);
+  if ((p.kind === 'food' || p.kind === 'compare') && !ogOf(`${p.kind}/${p.key}`)) ogMissing++;
+}
+if (ogMissing) console.warn(`note: ${ogMissing} pages use the shared /og.png (run node scripts/make-og-pages.mjs for their own preview images)`);
+// every other path serves the app (deep links like /#q=banana, and /food/<anything> it can open); the static pages'
+// folders come first, so a host that applies rules before files (Cloudflare Pages) still serves them
+fs.writeFileSync(`${OUT}/_redirects`, ['/food/*  /food/:splat  200', '/compare/*  /compare/:splat  200', '/method/*  /method/:splat  200', '/og/*  /og/:splat  200', '/*  /index.html  200', ''].join('\n'));
 // _headers (cache rules as before + audit C10 security headers with a CSP for this exact index.html), robots.txt,
-// sitemap.xml (with SITE_URL): see site-meta.mjs.
-writeHostFiles(OUT, html, SITE);
+// sitemap.xml (with SITE_URL: the home page + every indexable static page): see site-meta.mjs.
+const indexable = pages.filter((p) => !p.noindex).map((p) => p.path);
+writeHostFiles(OUT, html, SITE, { paths: indexable, lastmod: pre.CONTENT_UPDATED });
 if (!fs.existsSync(`${OUT}/og.png`)) console.warn('note: site/og.png is missing (link preview image) - run scripts/make-og.ps1');
 
 // ---- prune stale hashed assets (backup first) ----
@@ -71,3 +93,28 @@ if (!process.argv.includes('--no-prune')) {
   } else console.log('prune: no stale assets');
 }
 console.log(`site ready (split build): index.html + ${n} assets, ${(bytes / 1e6).toFixed(2)} MB uncompressed`);
+
+// ---- the first-load table (cross-phase measurement) and the page counts ----
+const gz = (f) => zlib.gzipSync(fs.readFileSync(f)).length;
+/** The app's first download before any interaction: index.html, its entry script and everything it imports statically
+ *  (followed through the chunks), the modulepreloaded chunks and the stylesheet. Lazy import()s are not counted. */
+function firstLoad() {
+  const files = new Map([['index.html', path.join(OUT, 'index.html')]]);
+  const queue = [...html.matchAll(/(?:src|href)="\/assets\/([^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+  while (queue.length) {
+    const nm = queue.pop();
+    if (files.has(nm)) continue;
+    const f = path.join(OUT, 'assets', nm);
+    if (!fs.existsSync(f)) continue;
+    files.set(nm, f);
+    if (nm.endsWith('.js')) for (const m of fs.readFileSync(f, 'utf8').matchAll(/(?:^|[;}\s])import\s*(?:[\w${},*\s]+from\s*)?["']\.\/([^"']+\.js)["']/g)) queue.push(m[1]);
+  }
+  return [...files].map(([nm, f]) => [nm, gz(f)]).sort((a, b) => b[1] - a[1]);
+}
+const fl = firstLoad(), kb = (b) => `${(b / 1024).toFixed(1)} kB`;
+console.log(`
+first load of the app (gzip, before interaction): ${kb(fl.reduce((a, [, b]) => a + b, 0))}`);
+for (const [nm, b] of fl) console.log(`  ${kb(b).padStart(9)}  ${nm}`);
+const foodGz = pages.filter((p) => p.kind === 'food').map((p) => zlib.gzipSync(p.html).length).sort((a, b) => a - b);
+console.log(`static pages: ${pages.length} (${pages.filter((p) => p.kind === 'food').length} food, ${pages.filter((p) => p.kind === 'compare').length} compare, ${pages.filter((p) => p.noindex).length} noindex); a food page's whole first load (HTML + inline CSS, no JS): median ${kb(foodGz[foodGz.length >> 1])}, max ${kb(foodGz[foodGz.length - 1])} gzip`);
+console.log(SITE ? `sitemap.xml: ${indexable.length + 1} URLs` : `sitemap.xml: not written (SITE_URL not set; it would list ${indexable.length + 1} URLs)`);

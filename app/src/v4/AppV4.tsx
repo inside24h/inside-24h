@@ -21,7 +21,6 @@ import { CATALOG, type CatalogItem } from './catalog';
 import { PRODUCTS, type WhereRow } from './products';
 import { partsOf } from './current-parts';
 import { BodyStart } from './BodyStart';
-import { StoryPanel } from './StoryPanel';
 import { chapterText } from './stories';
 import { useModal, prefersReducedMotion } from './a11y';
 import { SEG_LABEL, type SegId, type SegState } from '../scene/segments';
@@ -83,14 +82,13 @@ const SHORT_OF = { energy: 'Blood sugar', heart: 'Heart', water: 'Water', brain:
 import { cityLabel, climateNow, findCity } from './climate/cities';
 import { simulateHydration } from '../science/hydration';
 import { SUPPORT } from './support';
-import { Passport } from './Passport';
 import { Tour } from './Tour';
 import { CalmBar } from './CalmBar';
 import { Answers, mealLinesFor, quickAnswers } from './Answers';
 import { personalNotes } from '../science/personal';
 import { Disclaimer, HowWeKnow } from './HowWeKnow';
 import { bacRangeText, glucoseRangeTextIn } from '../science/ranges';
-import { Compare, EveryDay, Pro, StoryCard, VideoFallback, YourBody } from './lazyUi'; // loaded on first use
+import { Compare, EveryDay, Passport, Pro, StoryCard, StoryPanel, VideoFallback, YourBody } from './lazyUi'; // loaded on first use (phase P3: StoryPanel and Passport too, out of the first download)
 import { isTouch } from './perf/device';
 import { analyze, sugarDeltaText, sugarPeakText, verdictOf, type Analysis } from './analyze';
 import { SwapCard, useSwap } from './Swap';

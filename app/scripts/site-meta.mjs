@@ -64,8 +64,9 @@ const SECURITY = (html) => [
   '  Cross-Origin-Opener-Policy: same-origin',
 ];
 
-/** Writes _headers (cache rules + security headers), robots.txt and, with SITE_URL, sitemap.xml into `out`. */
-export function writeHostFiles(out, html, site) {
+/** Writes _headers (cache rules + security headers), robots.txt and, with SITE_URL, sitemap.xml into `out`.
+ *  `pages` (phase P3): the static pages' paths for the sitemap ("/food/cola/") and their last-updated date. */
+export function writeHostFiles(out, html, site, pages = { paths: [], lastmod: '' }) {
   fs.writeFileSync(`${out}/_headers`, [
     '/*',
     ...SECURITY(html),
@@ -84,7 +85,22 @@ export function writeHostFiles(out, html, site) {
     '/og.png',
     '  Cache-Control: public, max-age=86400',
     '',
+    // phase P3: the static pages revalidate like the app's page; their preview images are cached for a day
+    '/food/*',
+    '  Cache-Control: no-cache',
+    '',
+    '/compare/*',
+    '  Cache-Control: no-cache',
+    '',
+    '/method/*',
+    '  Cache-Control: no-cache',
+    '',
+    '/og/*',
+    '  Cache-Control: public, max-age=86400',
+    '',
   ].join('\n'));
   fs.writeFileSync(`${out}/robots.txt`, ['User-agent: *', 'Allow: /', ...(site ? [`Sitemap: ${site}/sitemap.xml`] : []), ''].join('\n'));
-  if (site) fs.writeFileSync(`${out}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${site}/</loc></url>\n</urlset>\n`);
+  const lm = pages.lastmod ? `<lastmod>${pages.lastmod}</lastmod>` : '';
+  if (site) fs.writeFileSync(`${out}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${site}/</loc></url>\n${pages.paths.map((p) => `  <url><loc>${site}${p}</loc>${lm}</url>\n`).join('')}</urlset>\n`);
+  else console.warn('note: SITE_URL not set - sitemap.xml not written, canonical links stay relative (DEPLOY.md, "Your domain: SITE_URL")');
 }

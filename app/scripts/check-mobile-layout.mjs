@@ -197,8 +197,43 @@ async function run(w, h, mode) {
   return m;
 }
 
+// Phase P3: the static pages (a food page, a versus page) at the same phone sizes: no sideways scroll, the heading and
+// the direct answer on the first screen without scrolling, the "Run it in your body" button on screen and >= 44 px tall,
+// and nothing written under 12 px (computed style of every visible text element). --pages=/food/cola/,/compare/…/
+const PAGES = arg('pages', '/food/cola/,/compare/filter-coffee-vs-black-tea/').split(',').filter(Boolean);
+const PAGE_MEASURE = `(() => {
+  const W = innerWidth, H = innerHeight;
+  const vis = (el) => { const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && el.getClientRects().length > 0; };
+  const r = (sel) => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; };
+  const h1 = r('h1'), ans = r('.answer'), run = r('.run');
+  const small = [...document.querySelectorAll('body *')].filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !e.closest('svg'))
+    .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 12).slice(0, 6).map((e) => (e.className || e.tagName) + ' ' + getComputedStyle(e).fontSize);
+  return { W, H, docW: document.documentElement.scrollWidth, h1: !!h1 && h1.bottom <= H, answer: !!ans && ans.top < H, run: run ? { h: Math.round(run.height), w: Math.round(run.width), top: Math.round(run.top) } : null, small };
+})()`;
+async function runPage(w, h, url) {
+  const page = await openPage();
+  await page.send('Page.enable'); await page.send('Runtime.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true, screenWidth: w, screenHeight: h });
+  await page.send('Page.navigate', { url: BASE + url.replace(/^\//, '') });
+  for (let i = 0; i < 40 && !(await page.evaluate("document.readyState === 'complete' && !!document.querySelector('h1')").catch(() => false)); i++) await wait(150);
+  const m = await page.evaluate(PAGE_MEASURE);
+  await shot(page, `${w}x${h}-page${url.replace(/[^a-z0-9]+/gi, '-')}png`);
+  await page.close();
+  return m;
+}
+
 const fails = [];
 const pct = (x) => `${(100 * x).toFixed(1)} %`;
+try {
+  for (const url of PAGES) for (const [w, h] of SIZES) {
+    const m = await runPage(w, h, url), tag = `${w}x${h} page ${url}`;
+    console.log(`${tag}: page width ${m.docW}; heading on first screen ${m.h1 ? 'yes' : 'NO'}, answer starts on it ${m.answer ? 'yes' : 'NO'}; button ${m.run ? `${m.run.w}x${m.run.h} at ${m.run.top}` : 'MISSING'}${m.small.length ? `; under 12 px: ${m.small.join(', ')}` : ''}`);
+    if (m.docW > m.W + 1) fails.push(`${tag}: the page scrolls sideways (${m.docW} > ${m.W})`);
+    if (!m.h1 || !m.answer) fails.push(`${tag}: the question and its answer are not on the first screen`);
+    if (!m.run || m.run.h < MIN_TAP - 0.5) fails.push(`${tag}: the app button is ${m.run ? `${m.run.h} px tall` : 'missing'}`);
+    if (m.small.length) fails.push(`${tag}: text under 12 px: ${m.small.join(', ')}`);
+  }
+} catch (e) { cleanup(); throw e; }
 try {
   for (const [w, h] of [...SIZES, [1440, 900]]) {
     for (const mode of ['gl', 'nogl', 'cold']) {

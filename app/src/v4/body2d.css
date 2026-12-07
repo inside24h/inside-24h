@@ -23,7 +23,7 @@
 /* the friendly note, top left; the technical detail only behind "Details" */
 .b2msg { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border-radius: 12px;
   background: rgba(8, 16, 26, .9); border: 1px solid var(--line2); font: 13px/1.35 var(--body); color: #dfe8f2; max-width: 520px; }
-.b2msg details { font: 11px var(--mono); color: var(--mute); }
+.b2msg details { font: 12px var(--mono); color: var(--mute); }
 .b2msg summary { cursor: pointer; min-height: 24px; display: inline-flex; align-items: center; color: var(--mute); }
 .b2msg code { display: block; margin-top: 4px; word-break: break-word; }
 .b2msg .nogl-reload { min-height: 32px; }

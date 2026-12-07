@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime, isCuratedServing, linkFor, mealText, parsePortion, parseTime, readLink, resolveLink, writeLink } from './deeplink';
+import { formatTime, isCuratedServing, linkFor, mealText, parsePortion, parseTime, pathHash, readLink, resolveLink, writeLink } from './deeplink';
 import { analyze } from './analyze';
 import { DEFAULT_PROFILE } from '../science/profile';
 import { parseMeal } from './food/parse';
@@ -186,5 +186,18 @@ describe('broken, old and hand-edited links never crash (QA 2026-10-15 #3, #17)'
       if (r.base.length) expect(() => analyze(r.base, DEFAULT_PROFILE)).not.toThrow();
       if (r.vs) expect(() => analyze(r.vs!, DEFAULT_PROFILE)).not.toThrow();
     }
+  });
+});
+
+// phase P3: a static page's address opens the same food (or pair) in the app
+describe('page addresses', () => {
+  it('maps /food/<id>/ and /compare/<a>-vs-<b>/ to the app hash; anything else to null', () => {
+    expect(pathHash('/food/cola/')).toBe('#q=cola');
+    expect(pathHash('/food/banana')).toBe('#q=banana');
+    const r = resolveLink(pathHash('/compare/filter-coffee-vs-black-tea/')!);
+    expect(r.base[0].food.id).toBe('filter-coffee');
+    expect(r.vs?.[0].food.id).toBe('black-tea');
+    expect(resolveLink(pathHash('/food/beer.radler/')!).base[0].food.v).toBe('radler');
+    for (const p of ['/', '/food/', '/food/no-such-food/', '/method/', '/compare/cola/', '/food/constructor/', '/food/__proto__/']) expect(pathHash(p)).toBeNull();
   });
 });
