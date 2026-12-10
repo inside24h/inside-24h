@@ -425,7 +425,12 @@ export function checkTimeline4l(tl: Timeline): TeleIssue[] {
 // An item-specific number is one the drawing code tags (TeleBox.k: a story number or a live model value), or one whose
 // value and unit match one of the item's story numbers (Timeline.nums), so an untagged "35 g of sugar" counts too.
 export const SPINE = {
-  FACTS_PER_10S: 3.0, FACTS_MEDIAN: 3.5, ITEM_SHARE: 0.7, GENERIC_MAX: 0.15, QUESTION_BY_S: 1.0, GUESS_BY_S: 3.0, REVEAL_WINDOW_S: 3.0,
+  // (owner decision 2026-12-10, "readability first", critique 2026-12-06 M11: the facts are counted HONESTLY, honestFacts:
+  // what a viewer learns, each once, per 10 s of the story before the end frame; P2's 3.0 / 3.5 counted every live gauge
+  // reading over the whole video, 2.5-3x too many. Acceptance: a MEDIAN of 3.0 honest facts per format (singles,
+  // comparisons, long cuts, each measured on its own), and every video at least 2.0, as the reading floor, 0.3 s a word +
+  // 0.5 s, and the owner's lengths do not let a sparse food reach 3.0)
+  FACTS_PER_10S: 2.0, FACTS_MEDIAN: 3.0, ITEM_SHARE: 0.7, GENERIC_MAX: 0.15, QUESTION_BY_S: 1.0, GUESS_BY_S: 3.0, REVEAL_WINDOW_S: 3.0,
   END_MIN_S: 2.5, PER_NUMBER_MAX: 2, ACTIONS_MIN: 1, EVENT_GAP_S: 3.0, BAC_ROW_LINES: 2, LEGAL_MAX: 0.12,
 } as const;
 /** The five axes of the Body Score, as the end frame labels them (story/axes RUBRIC). */
@@ -528,6 +533,12 @@ export function honestFacts(tl: Timeline): { facts: number; per10: number; secon
         seen.add(`v:${vv}`);
         const all = f.texts.filter((x) => x.v === b.v && (x.a ?? 1) >= 0.5).map((x) => x.text).join(' ');
         id = `gauge:${gaugeKind(all) || kindWords(b.text)}`; kind = 'gauge';
+      } else if (b.v?.startsWith('chip:')) {
+        // (a comparison's live chip, one per side: each side's kind of gauge, the first time it is seen, as a single's)
+        if (seen.has(`v:${b.v}`)) continue;
+        seen.add(`v:${b.v}`);
+        const all = f.texts.filter((x) => x.v === b.v && (x.a ?? 1) >= 0.5).map((x) => x.text).join(' ');
+        id = `gauge:${b.v.slice(5)}:${gaugeKind(all) || kindWords(b.text)}`; kind = 'gauge';
       } else if (hookLines.includes(flat(b.text)) && !/\?$/.test(flat(b.text)) && ks.length) { id = `head:${flat(b.text)}`; kind = 'head'; }
       if (!kind || seen.has(id)) continue;
       seen.add(id);
@@ -770,7 +781,7 @@ export function checkTimelineP2b(tl: Timeline): TeleIssue[] {
     for (const c of (f.card ?? '').split(' || ').map(cardBody)) if (DRIVE_ANY.test(c)) { driveCards.add(c.trim()); if (c.trim() !== DRIVE_WARN) driveTexts.add(c.trim()); }
     // (a card's line of it, wrapped, is the same line: "Never safe to drive" / "after drinking.")
     for (const b of f.texts ?? []) if ((b.a ?? 1) >= 0.5 && DRIVE_ANY.test(b.text) && !DRIVE_WARN.includes(b.text.trim())) driveTexts.add(b.text.trim());
-    if (f.said && DRIVE_ANY.test(f.said.text)) driveTexts.add(`said: ${f.said.text}`);
+    if (f.said && DRIVE_ANY.test(f.said.text) && !DRIVE_WARN.startsWith(f.said.text.trim()) && f.said.text.trim() !== DRIVE_WARN) driveTexts.add(`said: ${f.said.text}`); // (the warning said aloud is the warning)
   }
   if (driveTexts.size) out.push({ check: 'driving', text: `driving words other than "${DRIVE_WARN}": ${[...driveTexts].slice(0, 3).join(' / ')}` });
   if (driveCards.size > 1) out.push({ check: 'driving', text: `${driveCards.size} driving cards: ${[...driveCards].join(' / ')}` });

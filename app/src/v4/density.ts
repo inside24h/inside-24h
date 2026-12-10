@@ -41,7 +41,7 @@ export function densityText(rows: DensityRow[], title: string): string {
   const out: string[] = [title, ''];
   // (phase P2b, critique 2026-12-06 M11: facts/10 s is the HONEST count, video-telemetry honestFacts: the distinct things a
   // viewer learns in the story before the end frame, per 10 s of it; 'inflated' is the P2 count, every live reading a fact)
-  out.push('facts/10s: HONEST (phase P2b: distinct things a viewer learns in the story before the end frame, per 10 s of it); inflated: the P2 count (every live gauge reading a fact, over the whole video), shown only to compare.');
+  out.push('facts/10s: HONEST (phase P2b: distinct things a viewer learns in the story before the end frame, per 10 s of it); inflated: the P2 count (every live gauge reading a fact, over the whole video), shown only to compare. Acceptance (owner decision 2026-12-10, readability first): median >= 3.0 honest facts / 10 s per format (singles, comparisons, long cuts), every video >= 2.0.');
   out.push(`Thresholds (video-telemetry SPINE): honest facts/10 s >= ${SPINE.FACTS_PER_10S} (median >= ${SPINE.FACTS_MEDIAN}), item-specific number on screen >= ${pc(SPINE.ITEM_SHARE)} of the story, generic card time <= ${pc(SPINE.GENERIC_MAX)}, question by ${SPINE.QUESTION_BY_S} s, >= ${SPINE.ACTIONS_MIN} action, each number in <= ${SPINE.PER_NUMBER_MAX} visuals, something new every <= ${SPINE.EVENT_GAP_S} s.`);
   out.push('');
   out.push('SUMMARY  kind    cut     n    facts/10s med (min)   inflated med   item-share med (min)   generic med (max)   question<=1s   action>=1   all v5 checks pass');

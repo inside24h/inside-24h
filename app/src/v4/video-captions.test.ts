@@ -33,7 +33,7 @@ const ICON = { energy: '⚡', heart: '❤', water: '💧', brain: '🧠' } as co
 const lightsAt = (x: Analysis, m: number): Light[] => x.systems.map((s) => ({ icon: ICON[s.key as keyof typeof ICON], label: SHORT[s.key as keyof typeof SHORT], level: s.levels[Math.round(Math.min(1440, m))] as 0 | 1 | 2 }));
 const hit = (a: TextBox, b: TextBox) => a.x0 < b.x1 - 1 && b.x0 < a.x1 - 1 && a.y0 < b.y1 - 1 && b.y0 < a.y1 - 1;
 
-type Tally = { pages: number; shown: number; dup: number; bad: string[] };
+type Tally = { pages: number; shown: number; dup: number; bad: string[]; /** phase P2b: the v5 end frame's start, and its pages whose words are on it */ endT?: number; endDup?: number };
 /** One page on the frame of its moment: drawn, then checked. */
 function checkPage(pg: CapPage, frame: (t: number) => void, where: string, T: Tally, st: CapState) {
   if (pg.lines.length > 2) T.bad.push(`${where}: ${pg.lines.length} lines`);
@@ -46,7 +46,7 @@ function checkPage(pg: CapPage, frame: (t: number) => void, where: string, T: Ta
     const boxes = logText(() => frame(t)), focus = lastFrameFocus();
     let at: ReturnType<typeof drawCaption> = null;
     const cap = logText(() => { at = drawCaption(fakeCtx(0.56), W, H, pg, t, boxes, focus, st); });
-    if (!at) { if (pg.line && duplicateOnScreen(pg.line, boxes)) T.dup++; continue; }
+    if (!at) { if (pg.line && duplicateOnScreen(pg.line, boxes)) { T.dup++; if (t >= (T.endT ?? Infinity)) T.endDup = (T.endDup ?? 0) + 1; } continue; }
     T.shown++;
     const a = at as { x: number; y: number; w: number; h: number };
     for (const b of cap) {
@@ -114,10 +114,15 @@ describe('v19 spoken-word captions (video-captions.ts)', () => {
         if (swallowing(fr) && lastSwallow(lastFrameFocus()) < 6) T.bad.push(`${it2.id} t=${t.toFixed(2)}: the swallow path is not kept clear`);
       };
       const st: CapState = {};
+      T.endT = plan.spine?.end.lines?.length ? plan.seconds - plan.outroS : Infinity;
       caps.forEach((pg, i) => checkPage(pg, frame, `${it2.id} page ${i}`, T, st));
     }
     expect(T.bad.slice(0, 20)).toEqual([]);
-    expect(T.shown / T.pages).toBeGreaterThan(0.6); // most of what is said is captioned
+    // (owner decision 2026-12-10, "readability first", critique 2026-12-06 M11: the v5 end frame stays as long as its
+    // lines take to read and the voice reads them over it, video-narration, so no silence runs past 3 s; a caption that
+    // would only repeat those words on the end frame is left out by design, drawCaption duplicateOnScreen. Those pages,
+    // and only those, are not counted: everything else said is still captioned at least 60 % of the time)
+    expect(T.shown / (T.pages - (T.endDup ?? 0))).toBeGreaterThan(0.6); // most of what is said is captioned
   }, 600_000);
 
   it('audit comparisons (long cut): the same rules on the split screen, both bodies clear', () => {

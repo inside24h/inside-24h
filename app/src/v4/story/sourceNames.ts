@@ -6,7 +6,7 @@ import { tipSource } from '../../content/tips';
 /** Bodies cited by their name, not an author's ("EFSA NDA Panel 2015, …" → "EFSA 2015"). */
 const BODIES: [RegExp, string][] = [
   [/^USDA\b/, 'USDA FDC'], [/^EFSA\b/, 'EFSA'], [/^WHO\b|World Health Organization/, 'WHO'], [/^Institute of Medicine\b/, 'IOM'], [/^NIAAA\b/, 'NIAAA'],
-  [/^FDA\b|Food and Drug Administration/, 'FDA'], [/^NHTSA\b/, 'NHTSA'], [/^American Heart Association/, 'AHA'], [/^American Diabetes Association/, 'ADA'], [/^CDC\b/, 'CDC'],
+  [/^(?:US |U\.S\. )?FDA\b|Food and Drug Administration/, 'FDA'], [/^NHTSA\b/, 'NHTSA'], [/^American Heart Association/, 'AHA'], [/^American Diabetes Association/, 'ADA'], [/^CDC\b/, 'CDC'],
 ];
 /** "Gardiner C et al. 2023, Sleep Med Rev" → "Gardiner 2023"; "USDA FoodData Central, SR Legacy" → "USDA FDC";
  *  "EFSA NDA Panel 2015, …" → "EFSA 2015"; null for an id no citation resolves. */

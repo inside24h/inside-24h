@@ -168,7 +168,8 @@ export function beatOrgans(title: string | undefined, chapterFocus: string | nul
 const BEAT_MEMO = new Map<string, Map<string, { organs: string[]; named: boolean }>>();
 function beatOrgans0(title: string | undefined, chapterFocus: string | null | undefined): { organs: string[]; named: boolean } {
   // (phase P2: "For a 70 kg adult" is about you, not an organ: no organ to frame, the whole body)
-  if (title && /^For an? \d+ kg [a-z]+$/.test(title)) return { organs: [], named: false };
+  // (phase P2b: nor is the action, "Try this", or a cheat line, "Good to know": the whole body on screen, SPINE_TITLE)
+  if (title && SPINE_TITLE.test(title)) return { organs: [], named: false };
   const hits = title ? NAMED.filter((n) => n.re.test(title)) : [];
   if (!hits.length) return { organs: chapterFocus && ORGAN_AT[chapterFocus] ? [chapterFocus] : [], named: false };
   const out = hits.flatMap((n) => (n.all ? n.organs : [chapterFocus && n.organs.includes(chapterFocus) ? chapterFocus : n.organs[0]]));
@@ -273,7 +274,7 @@ export const PIPE_HEAD_S = 0.36;
 export const SAFETY_CARD = /breath test|\bdrive\b/i;
 /** Phase P2: the v5 spine's action ("Try this") and what it means for you ("For a 70 kg adult", video-segments
  *  spineStops) are about the whole person, no organ: their cards are quiet, the camera shows the whole body. */
-export const SPINE_TITLE = /^(?:Try this|For an? \d+ kg [a-z]+)$/; // (the number keeps its moment's organ: same-class videos are not filmed alike)
+export const SPINE_TITLE = /^(?:Try this|Good to know|For an? \d+ kg [a-z]+)$/; // (the number keeps its moment's organ: same-class videos are not filmed alike)
 export const quietFrame = (fr: { beat?: string; cap?: string; lull?: boolean; title?: string } | null | undefined) => !!fr && (!!fr.lull || ((fr.beat === 'hold' || fr.beat === 'hook') && !!fr.cap && (SAFETY_CARD.test(fr.cap) || SPINE_TITLE.test(fr.title ?? ''))));
 /** In a glide the card has left and the NEXT chip names the moment ahead: that moment is the topic. */
 export function topicRegion(fr: ShotFrame & { hk?: number; pipe?: number; next?: { min: number; title: string } }, chapters: { min: number; title: string; focus?: string | null }[]): string {

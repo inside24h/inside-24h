@@ -2003,6 +2003,7 @@ function layoutEndLines(ctx: CanvasRenderingContext2D, end: SpineEndView, format
     const ls = end.lines!;
     ls.forEach((l, i) => {
       if (l.kind === 'title') block('title', l.text, reel ? 64 : 54, 38, 400, '#ffffff', 1, sz(reel ? 22 : 16), SERIF);
+      else if (l.kind === 'after') block('after', l.text, reel ? 40 : 34, 24, 700, '#ffe2a0', 2, sz(reel ? 18 : 12));
       else if (l.kind === 'warn') block('warn', l.text, reel ? 34 : 29, 22, 700, WARN_COL, 1, sz(reel ? 18 : 12));
       else if (l.kind === 'score') block('scorehead', l.text.toUpperCase(), reel ? 26 : 22, 16, 700, '#9fb0c4', 1, sz(8));
       else if (l.kind === 'axis') {
@@ -2019,7 +2020,10 @@ function layoutEndLines(ctx: CanvasRenderingContext2D, end: SpineEndView, format
     return { out, y };
   };
   let lay = layout(1);
-  for (const k of [0.94, 0.88, 0.82, 0.76, 0.7]) { if (lay.y <= S.bottom - 8) break; lay = layout(k); }
+  // (the lowest part is kept for the spoken caption, critique M8: the lines shrink to stay above it while they can)
+  const capBand = Math.round(0.28 * (S.bottom - topBot));
+  for (const k of [0.94, 0.88, 0.82, 0.76, 0.7]) { if (lay.y <= S.bottom - capBand) break; lay = layout(k); }
+  if (lay.y > S.bottom - 8) for (const k of [0.66, 0.62]) { lay = layout(k); if (lay.y <= S.bottom - 8) break; }
   const items = lay.out;
   const boxes: OutroBox[] = items.map((it) => {
     ctx.font = it.font;

@@ -153,7 +153,7 @@ export function heroLines(hero: { big: string; small: string } | undefined, alco
   // (phase 4b, critique M2: the hero is the PEAK, never "a day later")
   if ((m = /^(\d+) mg caffeine/.exec(big)) && /still in your body|at its highest/.test(small)) return [`At its peak, ${m[1]} mg of caffeine.`, `The caffeine peaked at ${m[1]} mg.`, `${m[1]} mg at its peak.`];
   // alcohol: the BAC range is too long to say well ("zero point zero one one to …"): the safety line instead
-  if (/BAC/.test(small) || alcohol) return ['Remember: never drink and drive.', 'Never drink and drive.'];
+  if (/BAC/.test(small) || alcohol) return ['Never safe to drive after drinking.']; // (phase P2b, M9: the one approved driving wording, video-body DRIVE_WARN)
   if ((m = /^(\d+) kcal$/.exec(big))) return [`The total? ${m[1]} kcal.`, `${m[1]} kcal in total.`];
   if ((m = /^(\d+) g$/.exec(big)) && /^(fat|protein|sugar)$/.test(small)) return [`The total? ${m[1]} g of ${small}.`, `${m[1]} g of ${small}.`];
   void all; void alcohol;
@@ -451,7 +451,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
   cands.push({ id: 'hook', t: hookT, until: hookT + 6.5, delay: 0, options: hookText ? [hookText] : [], source: `${h1} ${h2}${cmp ? ` ${named.join(' ')}` : ''}${arcHook.includes(hookText) ? ` ${n.arc!.hook.join(' ')}` : ''}`.trim() });
   // (phase P2: the guess's reveal, said as it lands: its letter and its answer, the numbers on screen then)
   const gs = !cmp ? n.plan.spine?.guess : null;
-  if (gs && n.plan.spine) { const op = gs.options[gs.answer]; cands.push({ id: 'answer', t: n.plan.spine.revealT + 0.35, until: outro - 0.05, delay: 0.3, options: [`The answer is ${gs.letter}.`, `It's ${gs.letter}.`], source: '', must: true }); void op; /* (the letter only: its number is on screen, on the reveal itself) */ }
+  if (gs && n.plan.spine) { const op = gs.options[gs.answer]; cands.push({ id: 'answer', t: n.plan.spine.revealT + 0.35, until: outro - 0.05, delay: 0.3, options: [`The answer is ${gs.letter}. Did you get it?`, `It's ${gs.letter}. Did you get it?`, `The answer is ${gs.letter}.`, `It's ${gs.letter}.`], source: '', must: true }); void op; /* (the letter only: its number is on screen, on the reveal itself) */ }
   // 2. the story cards, read as they come up (the hook's own words are not read twice)
   const spans = n.plan.frames ? cardSpans(n.plan.frames) : [];
   const names = n.names ?? ['', ''];
@@ -573,7 +573,9 @@ export function narrationFor(n: NarrIn): NarrLine[] {
       // v23d: a card whose numbers the hook said in part says only the rest ("Plus 32 mg of caffeine.")
       const parts = sp.a.replace(/\.$/, '').split(/,\s+/), fresh1 = parts.filter((x) => !qtyOf(x).some((v) => hookNums.has(v)));
       const plus = fresh1.length && fresh1.length < parts.length && fresh1.every((x) => qtyOf(x).length > 0) ? [`Plus ${lc1(fresh1.join(', '))}.`] : [];
-      cands.push({ id: 'card', t, until: isPay ? Math.max(until, sp.t1 + 0.3) : until, delay: isPay ? 99 : late, ...(isPay ? { pay: true } : {}), options: [...pay, ...anch, ...rise, ...(wl ? [] : said), ...plus, ...(isPay ? [] : beats()), ...(isPay && wl ? said : [])] /* (phase 4b: the hook's answer is never swapped for a filler) */, source: `${sp.title} ${sp.a} ${wl}`, ...(onTop ? {} : { card: sp.a, side: 0 as const }), ...(isPay ? { must: true } : {}) });
+      // (phase P2b: the reveal's card is read after its letter, "The answer is B.", never left a silent hold)
+      const isReveal = !!n.plan.spine?.guess && sp.a === (n.plan.spine.guess as { claim?: string }).claim;
+      cands.push({ id: 'card', t, until: isPay ? Math.max(until, sp.t1 + 0.3) : until, delay: isPay ? 99 : isReveal ? Math.max(late, 3) : late, ...(isPay ? { pay: true } : {}), options: [...pay, ...anch, ...rise, ...(wl ? [] : said), ...plus, ...(isPay ? [] : beats()), ...(isPay && wl ? said : [])] /* (phase 4b: the hook's answer is never swapped for a filler) */, source: `${sp.title} ${sp.a} ${wl}`, ...(onTop ? {} : { card: sp.a, side: 0 as const }), ...(isPay ? { must: true } : {}) });
       return;
     }
     // comparison: a card both sides show is said once; the two names as "Left: … Right: …"; else each side whose card
@@ -617,7 +619,9 @@ export function narrationFor(n: NarrIn): NarrLine[] {
   // v23: a number-free close (no "A day later." before it any more) starts before the end card, so the loop line fits
   // (also when the end card's number cannot be said in the time the end card has: then the close says no number)
   const heroFits = heroL.some((x) => /\d/.test(x) && speakS(x) <= end - TAIL_S - outro - 0.3 && !(!cmp && qtyOf(x).some((v) => hookNums.has(v))));
-  const early = !cmp && !!n.arc && !heroFits, ansT = early ? outro - 2.6 : outro + 0.25;
+  // (phase P2b, M11: a v5 end frame takes its own time to be read: the close is said before it, over the 24 h beat)
+  const v5End = !!(n.plan as { spine?: { end?: { lines?: unknown[] } }; cmp5?: { end?: unknown } }).spine?.end?.lines?.length;
+  const early = v5End || (!cmp && !!n.arc && !heroFits), ansT = early ? outro - 2.6 : outro + 0.25;
   // v23: when the close says the end card's number, the lights' moment sets it up (a question it answers, never "A day later.")
   if (!cmp && n.arc && !early && lights !== undefined) {
     const lead = /still in your body/.test(n.hero?.small ?? '') ? ['And a day later?', 'What is left now?'] : ['So, the big number?', 'The verdict?'];
@@ -630,6 +634,22 @@ export function narrationFor(n: NarrIn): NarrLine[] {
   const lp = LOOP[n.solid ? 'bite' : 'sip'];
   cands.push({ id: 'loop', t: ansT + 0.01, until: end, delay: 99, options: !cmp && n.arc ? [...n.arc.loop, ...lp] : [pick(lp, s, 5), ...lp], source: '' });
   // place them: time order, none over the next, each in its own window
+  // (phase P2b, M11: a v5 end frame is read for as long as it takes: the voice says its first axes over it, the words
+  // on it, so it is no silent stretch; then the loop line)
+  const endLs = (n.plan as { spine?: { end?: { lines?: { kind: string; label?: string; text: string }[] } } }).spine?.end?.lines ?? [];
+  const axSaid = endLs.filter((l) => l.kind === 'axis').map((l) => `${l.label}: ${l.text.toLowerCase()}.`);
+  // (a comparison's end frame: the warning it shows with alcohol, and its call to action, words that are on it)
+  if (cmp && (n.plan as { cmp5?: { end?: unknown } }).cmp5?.end) {
+    cands.push({ id: 'seg', t: outro + 3.5, until: end - TAIL_S - 2.4, delay: 2.0, options: [...(n.alcohol ? ['Never safe to drive after drinking.'] : []), 'Pause here to read it all.'], source: '' });
+    cands.push({ id: 'seg', t: outro + 6.3, until: end - TAIL_S - 2.4, delay: 1.5, options: ['Pause here to read it all.', 'Save it to read again.'], source: '' });
+    cands.push({ id: 'seg', t: outro + 9.0, until: end - TAIL_S - 2.4, delay: 1.5, options: [n.guess ? 'Did you guess right?' : 'Which one would you pick?'], source: '' });
+  }
+  if (!cmp && axSaid.length) {
+    const one = axSaid.slice(0, 2).join(' '), two = axSaid.slice(2, 4).join(' ');
+    cands.push({ id: 'seg', t: outro + 0.3, until: end - TAIL_S - 1.7, delay: 3.5, options: [one, axSaid[0], axSaid[1] ?? axSaid[0]], source: '', must: true });
+    // (then a line its caption can carry in the band the end frame keeps free: no claim of its own)
+    cands.push({ id: 'seg', t: outro + 3.6, until: end - TAIL_S - 2.4, delay: 1.5, options: ['Pause here to read it all.', 'Save it to read again.'], source: '' }); void two;
+  }
   cands.sort((p, q) => p.t - q.t);
   const out: NarrLine[] = [];
   const isFact = (x: string) => facts.some((f) => f === x || variants(f).includes(x));
@@ -884,14 +904,24 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     }
   }
   // the loop line ends on the last frame (it hands over to frame 0)
-  const loop = out[out.length - 1];
-  if (loop?.id === 'loop') { const t = Math.max(loop.t, end - TAIL_S - speakS(loop.text) - 0.1); loop.slotS -= t - loop.t; loop.t = t; }
+  // (phase P2b: the end frame's own lines may come after the loop line's first place: it still ends the video)
+  const loop = out.find((o) => o.id === 'loop') ?? out[out.length - 1];
+  if (loop?.id === 'loop') { const t = Math.max(loop.t, end - TAIL_S - speakS(loop.text) - 0.1); loop.slotS -= t - loop.t; loop.t = t; out.sort((p, q) => p.t - q.t); }
+  // (an end-frame line that the loop line now runs into is said shorter, its first axis, else not at all)
+  for (let i = out.length - 2; i >= 0; i--) {
+    const l = out[i], nx = out[i + 1];
+    if (l.id !== 'seg' || l.t < outro || l.t + speakS(l.text) <= nx.t - GAP_S + 1e-6) continue;
+    const short = /^[^.]+\./.exec(l.text)?.[0];
+    if (short && short !== l.text && l.t + speakS(short) <= nx.t - GAP_S) Object.assign(l, { text: shownText(short), say: speakable(short) });
+    else if (nx.t - GAP_S - speakS(l.text) >= outro) l.t = nx.t - GAP_S - speakS(l.text);
+    else out.splice(i, 1);
+  }
   // (v23b: the close before it moves later when that leaves a long pause before the loop line: two short pauses instead)
   if (loop?.id === 'loop' && out.length >= 3) {
     const pv = out[out.length - 2], pp = out[out.length - 3];
     const after = loop.t - pv.t - speakS(pv.text), before = pv.t - pp.t - speakS(pp.text);
     const sh = Math.min((after - before) / 2, after - GAP_S - 0.05);
-    if (after > 2.2 && sh > 0.05 && (pv.id === 'answer' || pv.id === 'day')) { pv.t += sh; pv.slotS = loop.t - GAP_S - pv.t; }
+    if (after > 2.2 && sh > 0.05 && (pv.id === 'answer' || pv.id === 'day' || (pv.id === 'seg' && pv.t >= outro))) { pv.t += sh; pv.slotS = loop.t - GAP_S - pv.t; }
   }
   // (phase P2: a close that is no reveal's answer comes a little earlier when a long pause stands before it)
   if (!cmp) { const k = out.findIndex((o) => o.id === 'answer' && !/^(?:The answer|It's [A-C]\.)/.test(o.text)); if (k > 0) { const l = out[k], pe = out[k - 1].t + speakS(out[k - 1].text), gap = l.t - pe; const after = (out[k + 1]?.t ?? outro) - l.t - speakS(l.text); if (gap > 2.0 && gap > after && !/\d/.test(l.text) && !hushed(pe, l.t)) { const a0 = Math.max(0, after), sh0 = Math.max((gap - a0) / 2, gap - 2.0), sh = a0 + sh0 <= 2.4 ? sh0 : (gap - a0) / 2; l.t -= sh; l.slotS += sh; } } }

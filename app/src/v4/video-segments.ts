@@ -53,11 +53,11 @@ export interface SpineEnd { axes: { key: AxisKey; label: string; word: string; t
    *  and that time: the plan's end frame lasts `seconds` */
   lines?: EndLine[]; seconds?: number }
 /** Phase P2b (M11): one line of the end frame. */
-export interface EndLine { kind: 'title' | 'warn' | 'score' | 'axis' | 'cheat' | 'sources'; text: string; label?: string; tier?: 0 | 1 | 2 | 3 | null }
+export interface EndLine { kind: 'title' | 'after' | 'warn' | 'score' | 'axis' | 'cheat' | 'sources'; text: string; label?: string; tier?: 0 | 1 | 2 | 3 | null }
 /** Phase P2b (M11): the end frame is read at 0.3 s a word + 0.5 s; it is fully on screen its length less END_FADE_S (it
  *  comes in and hands over to the first frame), and a cut's end frame lasts at most END_MAX_S. */
 export const END_FADE_S = 0.85;
-export const END_MAX_S: Record<Cut, number> = { long: 10, medium: 9, short: 6.5 };
+export const END_MAX_S: Record<Cut, number> = { long: 6.5, medium: 6.5, short: 6.5 }; // (fewer lines, each readable: the voice and its captions still fit around it)
 /** Phase P2b (M11): at least this many of the five axes are on every end frame (the most telling first); the rest come
  *  as long as the end frame can still be read in its time. */
 export const END_MIN_AXES = 3;
@@ -75,17 +75,18 @@ const endWords = (s: string) => s.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}
  *  caffeine, the sugar curve for a sugary one; then the highest tiers); then, each only while the whole stays readable
  *  within END_MAX_S, the other axes, the title, the best time, the body it is estimated for and the other cheat lines.
  *  Its length is at least `minS` and long enough to read it all (0.3 s a word + 0.5 s, plus its fades). */
-export function endFrameOf(end: SpineEnd, title: string, alcohol: boolean, cut: Cut, minS: number, lead: readonly AxisKey[] = []): { lines: EndLine[]; seconds: number } {
+export function endFrameOf(end: SpineEnd, title: string, alcohol: boolean, cut: Cut, minS: number, lead: readonly AxisKey[] = [], answer?: string): { lines: EndLine[]; seconds: number } {
   const need = (ls: EndLine[]) => READ_FLOOR_S(ls.reduce((a, l) => a + endWords(`${l.label ?? ''} ${l.text}`), 0)) + END_FADE_S;
   const rank = (a: SpineEnd['axes'][number]) => (lead.includes(a.key) ? 10 - lead.indexOf(a.key) : 0) + (a.tier ?? -1) / 4;
   const ranked = [...end.axes].sort((p, q) => rank(q) - rank(p) || AXIS_KEYS.indexOf(p.key) - AXIS_KEYS.indexOf(q.key));
   const axis = (a: SpineEnd['axes'][number]): EndLine => ({ kind: 'axis', label: a.label, text: AXIS_SHORT[a.word] ?? a.word, tier: a.tier });
-  const must: EndLine[] = [...ranked.slice(0, END_MIN_AXES).map(axis), ...(alcohol ? [{ kind: 'warn', text: DRIVE_WARN } as EndLine] : []), { kind: 'sources', text: end.sources }];
+  // (and the line that answers the hook's own question, "378 kcal taken up by your body", when the hook asks it)
+  const must: EndLine[] = [...(answer ? [{ kind: 'after', text: answer } as EndLine] : []), ...ranked.slice(0, END_MIN_AXES).map(axis), ...(alcohol ? [{ kind: 'warn', text: DRIVE_WARN } as EndLine] : []), { kind: 'sources', text: end.sources }];
   const cheat = end.cheat.map((c) => ({ kind: 'cheat' as const, label: c.label, text: c.label === 'Best time' ? c.text.replace(/, so .*$/, '.') : c.text }));
   const opt: EndLine[] = [...ranked.slice(END_MIN_AXES).map(axis), { kind: 'title', text: title }, ...cheat.slice(0, 1), { kind: 'score', text: `Estimate for ${end.body}` }, ...cheat.slice(1)];
   let lines = must;
   for (const o of opt) { const next = [...lines, o]; if (need(next) <= END_MAX_S[cut] + 1e-9) lines = next; }
-  const order: EndLine['kind'][] = ['title', 'warn', 'score', 'axis', 'cheat', 'sources'];
+  const order: EndLine['kind'][] = ['title', 'after', 'warn', 'score', 'axis', 'cheat', 'sources'];
   // (the axes in the rubric's own order, whichever are shown)
   lines = [...lines].sort((p, q) => order.indexOf(p.kind) - order.indexOf(q.kind) || (p.kind === 'axis' ? end.axes.findIndex((a) => a.label === p.label) - end.axes.findIndex((a) => a.label === q.label) : 0));
   return { lines, seconds: Math.max(minS, Math.round(need(lines) * 10) / 10) };
@@ -100,7 +101,7 @@ type AxisTier = 0 | 1 | 2 | 3 | null;
 export const CMP_END_MAX_S: Record<Cut, number> = { long: 10, medium: 9, short: 6 };
 /** A comparison's end frame comes in over the 24 h beat and hands over to the loop: it is fully on screen its length
  *  less this. */
-export const CMP_END_FADE_S = 1.45;
+export const CMP_END_FADE_S = 1.35;
 export function cmpEndOf(axes: [{ label: string; word: string; tier: AxisTier }[], { label: string; word: string; tier: AxisTier }[]], names: [string, string], alcohol: boolean, answer: string | undefined, sources: string, cut: Cut, minS: number, action?: string, verdict?: string): { lines: CmpEndLine[]; seconds: number } {
   const w = (l: CmpEndLine) => (l.kind === 'axis' ? 2 * endWords(l.label ?? '') + endWords(l.words![0]) + endWords(l.words![1]) : endWords(l.text));
   const need = (ls: CmpEndLine[]) => READ_FLOOR_S(ls.reduce((a, l) => a + w(l), 0) + (ls.some((l) => l.kind === 'axis') ? endWords(names[0]) + endWords(names[1]) : 0)) + CMP_END_FADE_S;
@@ -109,8 +110,15 @@ export function cmpEndOf(axes: [{ label: string; word: string; tier: AxisTier }[
     .map((r): CmpEndLine => ({ kind: 'axis', text: '', label: r.x.label, words: [AXIS_SHORT[r.x.word] ?? r.x.word, AXIS_SHORT[r.y.word] ?? r.y.word], tiers: [r.x.tier, r.y.tier] }));
   // (always: the verdict, its one action, the warning with alcohol, the sources; then the most different axis, the guess's answer and
   // two more axes, each while it can still be read in CMP_END_MAX_S)
-  const must: CmpEndLine[] = [...(verdict ? [{ kind: 'verdict', text: verdict } as CmpEndLine] : []), ...(action ? [{ kind: 'action', text: action } as CmpEndLine] : []), ...(alcohol ? [{ kind: 'warn', text: DRIVE_WARN } as CmpEndLine] : []), { kind: 'sources', text: sources }];
-  const opt: CmpEndLine[] = [...rows.slice(0, 1), ...(answer ? [{ kind: 'answer', text: answer } as CmpEndLine] : []), ...rows.slice(1, 3)];
+  // (a Short's 30 s: its guess's short answer is the payoff on the end frame, the verdict only when it still fits)
+  const lead: CmpEndLine[] = cut === 'short' && answer ? [{ kind: 'answer', text: answer }] : verdict ? [{ kind: 'verdict', text: verdict }] : [];
+  // (a side's own small number in place of a curve it has none of, "only 7 g of carbs", is always said: phase 4j)
+  const own = rows.filter((r) => r.words!.some((w) => /^only \d/.test(w))).slice(0, 1);
+  const must: CmpEndLine[] = [...own, ...lead, ...(action ? [{ kind: 'action', text: action } as CmpEndLine] : []), ...(alcohol && cut !== 'short' ? [{ kind: 'warn', text: DRIVE_WARN } as CmpEndLine] : []), { kind: 'sources', text: sources }];
+  // (a Short's end frame has no blood alcohol number: its alcohol chips said the warning with every one; it says it again
+  // only when there is time)
+  const rest = rows.filter((r) => !own.includes(r));
+  const opt: CmpEndLine[] = [...(alcohol && cut === 'short' ? [{ kind: 'warn', text: DRIVE_WARN } as CmpEndLine] : []), ...rest.slice(0, 1), ...(cut === 'short' && answer ? (verdict ? [{ kind: 'verdict', text: verdict } as CmpEndLine] : []) : answer ? [{ kind: 'answer', text: answer } as CmpEndLine] : []), ...rest.slice(1, 3)];
   let lines = must;
   for (const o of opt) { const next = [...lines, o]; if (need(next) <= CMP_END_MAX_S[cut] + 1e-9) lines = next; }
   const order: CmpEndLine['kind'][] = ['axis', 'answer', 'verdict', 'warn', 'action', 'sources'];
@@ -199,7 +207,7 @@ const GFORM: Record<string, GForm> = {
   energyDensity: { value: (n) => Math.round(n.value * 100), fmt: (v) => `${v} kcal`, max: 900, claim: (_n, v) => `${v} kcal in every 100 g.` },
   stomachHalfMin: { value: (n) => n.value, fmt: (v) => (v >= 120 ? h12(v) : `${v} min`), step: 5, claim: (n) => `Half has left your stomach after about ${n.text}.` },
   waterMl: { value: (n) => n.value, fmt: (v) => `${v} ml`, claim: (n) => `${n.text} of water${n.anchor ? ` ${n.anchor}` : ''}.` },
-  tgPeakH: { value: (n) => n.value, fmt: (v) => `${v} h`, decimals: true, max: 24, claim: (n) => `Blood fat peaks about ${n.text} after eating.` },
+  tgPeakH: { value: (n) => n.value, fmt: (v) => `${v} h`, decimals: true, max: 24, claim: (n) => `Fat in your blood is highest about ${n.text} after eating.` },
   // (the model's own numbers that answer a hook's question; never a mmol/L on screen: the rise against your usual level)
   sugarPct: { value: (n) => n.value, fmt: (v) => `+${v} %`, max: 400, claim: (_n, v) => `Blood sugar up about ${v} % over usual, in a typical body.` },
   leftPct: { value: (n) => n.value, fmt: (v) => `${v} %`, max: 100, claim: (_n, v) => `${v} % of it has left your body after 24 hours.` },
@@ -755,8 +763,9 @@ function actionCard(c: SpineIn, b: Budget): { line: string; keys: string[]; grad
 function cheatCards(c: SpineIn, action?: string): { line: string; keys: string[]; grade: Level }[] {
   const ch = c.story.cheat, out: { line: string; keys: string[]; grade: Level }[] = [];
   const bt = ch.bestTime, before = bt ? /^Before (\d{1,2}(?::\d\d)? [AP]M)\b/.exec(bt.text) : null;
-  // (never a clock time on a card, video-4b: the hours before bed, the best time's own, story beforeBedMin)
-  if (bt && before && bt.beforeBedMin !== undefined && bt.beforeBedMin >= 60 && bt.beforeBedMin % 30 === 0 && !/before bed\.$/.test(action ?? '')) out.push({ line: `Best time: ${bt.beforeBedMin / 60} h or more before bed.`, keys: [], grade: bt.grade });
+  // (never a clock time on a card, video-4b: the hours before bed, the best time's own, story beforeBedMin; with alcohol
+  // those hours are the answer's own, said by the reveal)
+  if (!c.alcohol && bt && before && bt.beforeBedMin !== undefined && bt.beforeBedMin >= 60 && bt.beforeBedMin % 30 === 0 && !/before bed\.$/.test(action ?? '')) out.push({ line: `Best time: ${bt.beforeBedMin / 60} h or more before bed.`, keys: [], grade: bt.grade });
   const sw = ch.swapFor, food = sw ? /^([^:]+): blood sugar (?:up about ([\d.]+) instead of ([\d.]+)|barely rises)/.exec(sw.text) : null;
   if (sw && food && !/^Swap for/.test(action ?? '')) { const pct = food[2] ? Math.round(100 * (1 - Number(food[2]) / Number(food[3]))) : 90; if (pct >= 10) out.push({ line: `Swap for ${food[1].toLowerCase()}: ${pct}% smaller sugar rise.`, keys: ['act:swap'], grade: sw.grade }); }
   return out.filter((x) => /\d/.test(x.line));
@@ -792,7 +801,10 @@ export function spineOf(c: SpineIn): Spine {
   const end: SpineEnd = { axes, cheat, sources: sourcesLine(videoSources(s, [...(guess ? [guess.key === 'sugarPct' ? 'sugarPeak' : guess.key] : []), ...Object.keys(fixed)]), s.slug, undefined, 2), body: s.body.label };
   // (phase P2b, M11: what the end frame shows and how long, so it can be read)
   const lead: AxisKey[] = c.alcohol || c.caffeineMg >= 20 ? ['sleep', 'energy'] : (s.numbers.sugarPeak?.value ?? 0) >= 0.5 ? ['sugar', 'energy'] : ['energy', 'nutrients'];
-  Object.assign(end, endFrameOf(end, c.name, c.alcohol, c.cut, OUTRO_S[c.cut], lead));
+  // (the end card's own answer line, its 24 h value, when the hook asks for that number: "Has that 378 kcal serving …?")
+  const hookNums = new Set((`${c.hook.line1} ${c.hook.line2}`.match(/\d+(?:[.,]\d+)?/g) ?? []));
+  const ans24 = c.endLines[0] && (c.endLines[0].match(/\d+(?:[.,]\d+)?/g) ?? []).some((x) => hookNums.has(x)) ? c.endLines[0] : undefined;
+  Object.assign(end, endFrameOf(end, c.name, c.alcohol, c.cut, OUTRO_S[c.cut], lead, ans24));
   return { v: 5, hook, guess, lines: {}, end, nums, body: s.body.label, fixed, chips: [], pins: [], gut: gutCurve(c.built) };
 }
 /** The gut's contents over the day (stomach, duodenum and small intestine, the route model), on the video's day axis. */
@@ -934,11 +946,19 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     lines[g.claim] = { kind: 'reveal', keys: [g.key], grade: g.grade };
     // (M11: read at 0.3 s a word + 0.5 s: its kicker, the big option on the curve panel and the claim, plus the fades)
     const words = `${REVEAL_TITLE}: ${g.letter} ${g.options[g.answer]} ${g.claim}`.split(/\s+/).filter(Boolean).length;
-    res.push({ min: at(ans.min), title: `${REVEAL_TITLE}: ${g.letter}`, text: g.claim, lines: [g.claim], keep: true, must: 1, kind: 'reveal', minS: REVEAL_READ(words) + 0.4 });
+    const rv: StopIn = { min: at(ans.min), title: `${REVEAL_TITLE}: ${g.letter}`, text: g.claim, lines: [g.claim], keep: true, must: 1, kind: 'reveal', minS: REVEAL_READ(words) + 0.15 };
+    // (a Short: a moment of the story at the answer's own minute, within a few minutes, IS the answer's moment: the reveal
+    // takes its place, so the camera does not hold one organ for both, past the Short's region cap)
+    const same = c.cut === 'short' ? res.findIndex((st) => st.min > 0 && Math.abs(st.min - ans.min) <= 12 && !(st.lines ?? []).some((l) => SAFETY.test(l))) : -1;
+    if (same >= 0) res[same] = { ...rv, lines: [g.claim], min: res[same].min };
+    else res.push({ ...rv, lines: [g.claim] });
     sp.answer = { key: g.key, min: ans.min, option: g.options[g.answer], letter: g.letter, value: ans.value, unit: ans.unit };
   }
   // 2) the spine's own moments: the number (near the peak, else the middle of the day), for you, one action (late)
   const mins = res.map((x) => x.min).filter((m) => m > 0 && m < 1440);
+  // (phase P2b, M1: the spine's own moments never sit just before the answer's: the clock keeps moving through a card, and
+  // the reveal would come later than the answer happens; one that would is said just after the reveal)
+  const atS = (m: number) => at(ans && m >= ans.min - 30 && m < ans.min + 6 ? Math.min(1439, ans.min + 6) : m);
   const mid = mins.length ? mins[Math.floor(mins.length / 2)] : 60;
   // (the spine's moments sit in the second half of the day's moments, each after the moment at its share of them, so
   // the story's own first half, from the first bite to its peak, runs as the planner laid it out)
@@ -966,13 +986,19 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     // (a Short keeps its 30 s for its story and the action: there the number is the first moment's last card, said
     // where the planner has room, never a moment of its own that would lengthen a stay on one region)
     if (c.cut === 'short' && res[0]) res[0] = { ...res[0], lines: [...(res[0].lines ?? []), nc[0]] };
-    else res.push({ min: at(after(q1)), title: NUMBER_TITLE, text: nc[0], lines: [nc[0]], keep: true, must: 1, kind: 'number' });
+    else res.push({ min: atS(after(q1)), title: NUMBER_TITLE, text: nc[0], lines: [nc[0]], keep: true, must: 1, kind: 'number' });
   }
   // (phase P2b, critique M7: what it means for you is in every cut whenever a line of it depends on the body the video is
   // estimated for; a Short says it where it has room, and its reveal names that body: guessFor)
   {
     const fy = forYouCard(c, b);
-    if (fy) { b.take(fy[1]); lines[fy[0]] = { kind: 'forYou', keys: fy[1], grade: gradeOf(s, fy[1]), own: true, ...(forYouSoWhat(fy[0]) ? { soWhat: forYouSoWhat(fy[0]) } : {}) }; res.push({ min: at(after(q2)), title: `For ${s.body.label}`, text: fy[0], lines: [fy[0]], keep: true, must: 1, kind: 'forYou' }); }
+    // (a Short: what it means for you comes just before the answer when a moment on one organ stands right before it, so
+    // the camera does not hold that organ through both, phase P2b; else where the food's own seed puts it, before or after)
+    const fyMin = () => {
+      if (ans && c.cut === 'short') { const prev = res.filter((x) => x.kind !== 'reveal' && x.min > 0 && x.min < ans.min).sort((p, q) => q.min - p.min)[0]; if (prev && ans.min - prev.min <= 25) return at(Math.max(prev.min + 1, ans.min - 6)); }
+      return ans && (wordSeed(c) & 1) ? at(Math.min(1390, ans.min + 25)) : atS(after(q2));
+    };
+    if (fy) { b.take(fy[1]); lines[fy[0]] = { kind: 'forYou', keys: fy[1], grade: gradeOf(s, fy[1]), own: true, ...(forYouSoWhat(fy[0]) ? { soWhat: forYouSoWhat(fy[0]) } : {}) }; res.push({ min: fyMin(), title: `For ${s.body.label}`, text: fy[0], lines: [fy[0]], keep: true, must: 1, kind: 'forYou' }); }
   }
   const ac = actionCard(c, b);
   if (ac) {
@@ -986,7 +1012,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   if (c.cut !== 'short') {
     const used = new Set<string>(Object.values(lines).flatMap((li) => li.keys));
     const extra: [string, string[], 'number' | 'action', Level | undefined][] = [];
-    for (let k = 0; k < (c.cut === 'long' ? 2 : 1); k++) {
+    for (let k = 0; k < (c.cut === 'long' ? 3 : 1); k++) {
       const nx = numberCard(c, b, sp.guess?.key, used);
       if (!nx || lines[nx[0]]) break;
       b.take(nx[1]); for (const kk of nx[1]) used.add(kk);
@@ -995,7 +1021,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     for (const ln of cheatCards(c, ac?.line)) if (okCard(ln.line) && !lines[ln.line] && ln.keys.every((k) => b.left(k) >= 1)) { b.take(ln.keys); extra.push([ln.line, ln.keys, 'action', ln.grade]); }
     extra.forEach(([line, keys, kind, grade], i) => {
       lines[line] = { kind, keys, grade, own: true, ...(kind === 'number' ? { big: s.numbers[keys[0]]?.text, anchor: s.numbers[keys[0]]?.anchor } : {}) };
-      res.push({ min: at(after(Math.min(0.95, 0.3 + (0.6 * (i + 1)) / (extra.length + 1)))), title: kind === 'number' ? NUMBER_TITLE : GOOD_TITLE, text: line, lines: [line], must: 1, kind });
+      res.push({ min: atS(after(Math.min(0.95, 0.15 + 0.3 * ((wordSeed(c) >>> 9) % 1000) / 1000 + (0.5 * (i + 1)) / (extra.length + 1)))), title: kind === 'number' ? NUMBER_TITLE : GOOD_TITLE, text: line, lines: [line], kind }); // (left out first when the cut is full: the story's own moments go before them)
     });
   }
   // (phase P2b, M1: nor do the spine's own cards say the answer before its moment: "250 ml adds 0.6% to your body's

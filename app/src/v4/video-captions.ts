@@ -178,7 +178,7 @@ export interface Safe { top: number; bottom: number; left: number; right: number
 /** The caption block's size for n lines of the given widths (px). */
 export const blockOf = (widths: number[]) => ({ w: Math.max(...widths, 0) + 2 * CAP_PAD, h: widths.length * CAP_LH + CAP_PAD });
 /** Preferred block centres (fraction of the frame height): the lower middle first (where people read captions). */
-export const CAP_YS = [0.6, 0.55, 0.65, 0.5, 0.45, 0.4, 0.35, 0.3, 0.275, 0.25, 0.225, 0.2, 0.575, 0.525, 0.475, 0.425, 0.375, 0.325, 0.625] as const;
+export const CAP_YS = [0.6, 0.55, 0.65, 0.5, 0.45, 0.4, 0.35, 0.3, 0.275, 0.25, 0.225, 0.2, 0.575, 0.525, 0.475, 0.425, 0.375, 0.325, 0.625, /* phase P2b: below and above the curve panel too */ 0.675, 0.7, 0.175, 0.15] as const;
 /** Where the caption block goes (its top-left), or null when no place is clear: inside the safe zone, over no word on
  *  the frame, clear of every focal point. */
 export function placeCaption(widths: number[], boxes: Box[], focus: Pt[], W: number, H: number, S: Safe, prefer?: number): { x: number; y: number; w: number; h: number; f: number } | null {

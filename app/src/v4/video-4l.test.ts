@@ -93,7 +93,8 @@ describe('phase 4l: the critic\'s v34 videos, filmed as the app films them', () 
     const cs = cards(tl), all = cs.join('\n');
     expect(all).toMatch(/BLOOD SUGAR PEAK \| Blood sugar peaks 1 h 30 min in\./);
     expect(all).not.toMatch(/The slump comes about/);
-    expect(all).toMatch(/KIDNEYS \| Kidneys filter the food’s 155 ml of water\./);
+    // (phase P2b: in any of its wordings, video-segments REPHRASE, picked by the food's own numbers since WORDING_SALT went)
+    expect(all).toMatch(/KIDNEYS \| (?:Kidneys filter the food’s 155 ml of water|Your kidneys filter 155 ml of water|155 ml of water pass your kidneys)\./);
     // (from the peak to the next moment with a number of its own, the clock moves on; the story's middle has its moments)
     const peak = tl.frames.findIndex((f) => /^BLOOD SUGAR PEAK/.test(f.card ?? '')), kid = tl.frames.findIndex((f) => /^KIDNEYS/.test(f.card ?? ''));
     expect(tl.frames[kid].t - tl.frames[peak].t).toBeLessThan(13);

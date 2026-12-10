@@ -25,6 +25,7 @@ import { worstMoment } from './status';
 import { beatCtx, cmpName, plainLatin, applyHook, CHIP_MAX, CHIP_SHORT, climaxFx, comparePlan, decafOf, servingsCard, gaugesAt, payoffMinOf, peakOf, surgeOf, surpriseOf, shortName, singlePlan, singleStops } from './video-story';
 import { COVER_BAND, drawCmpFrame, drawCoverFrame, drawFrame, logText, SAFE, SIZE, VIDEO_COPY, type CmpOverlay, type Light, type Overlay, type TextBox } from './share';
 import { sweep } from './sweep.testutil';
+import { CMP_END_FADE_S, END_FADE_S } from './video-segments'; // (phase P2b: the readable end frame's fades)
 
 type Food = { id: string; name: string; aliases?: string[] };
 const FOODS = db as unknown as Food[];
@@ -63,7 +64,14 @@ function checkPlan(plan: Plan, cut: Cut, label: string, bad: string[], gaugeAt: 
   // round 11 (research R1): the end card is short (≤ 2.5 s short, ≤ 4 s long) and the 24 h beat has words
   // (phase 4e, M7: a comparison's end card gets CMP_OUTRO_EXTRA_S more, so it is fully shown >= 2.5 s)
   const extra = / vs /.test(label) ? CMP_OUTRO_EXTRA_S : 0;
-  if (plan.outroS > OUTRO_S[cut] + extra + 1e-6 || plan.outroS > 4 + extra + 1e-6) bad.push(`${label}: end card ${plan.outroS.toFixed(2)} s`); // (phase 4b: the minimum is checked in video-4b.test.ts)
+  // (owner decision 2026-12-10, "readability first", critique 2026-12-06 M11: a v5 end frame lasts as long as its own
+  // lines take to read, 0.3 s a word + 0.5 s plus its fades, video-segments endFrameOf / cmpEndOf; never longer)
+  const wc = (s: string) => s.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  // (a comparison's axis row says its label on both sides, and each side's word; with the two names above them)
+  const endW = (ls: { label?: string; text: string; words?: [string, string] }[]) => ls.reduce((a, l) => a + (l.words ? 2 * wc(l.label ?? '') + wc(l.words.join(' ')) : wc(`${l.label ?? ''} ${l.text}`)), 0) + (ls.some((l) => l.words) ? 6 : 0);
+  const v5End = plan.cmp5?.end ? 0.3 * endW(plan.cmp5.end.lines) + 0.5 + CMP_END_FADE_S : plan.spine?.end.lines?.length ? 0.3 * endW(plan.spine.end.lines) + 0.5 + END_FADE_S : 0;
+  const endCap = Math.max(Math.min(OUTRO_S[cut] + extra, 4 + extra), v5End);
+  if (plan.outroS > endCap + 0.15 + 1e-6) bad.push(`${label}: end card ${plan.outroS.toFixed(2)} s (at most ${endCap.toFixed(2)} s)`); // (phase 4b: the minimum is checked in video-4b.test.ts)
   if (!plan.frames.some((f) => f.celeb !== undefined)) bad.push(`${label}: no 24 h payoff beat`);
   if (plan.frames.length !== Math.round(plan.seconds * FPS)) bad.push(`${label}: frame count`);
   for (const key of ['text', 'textB'] as const) {

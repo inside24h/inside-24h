@@ -605,7 +605,10 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   // (phase P2b: the Body Score axes, the sources and the end frame are known before the layout: the end frame lasts as long
   // as it takes to read, and the verdict never says "about the same" where an axis differs, nor a driving word, M9/M10)
   const st5 = v5.map((s) => s.c.story), axesOf = (st: typeof st5[number]) => AXIS_KEYS.map((k) => ({ label: RUBRIC[k].label, word: st.axes[k].word.replace(/\bsat fat\b/g, 'saturated fat'), tier: st.axes[k].tier }));
-  const axes5: [ReturnType<typeof axesOf>, ReturnType<typeof axesOf>] = [axesOf(st5[0]), axesOf(st5[1])];
+  // (a side whose sugar curve is not estimated, with under 10 g of carbs, says so with its own number, as its end card
+  // did, phase 4j: "only 7 g of carbs", never a bare "Not estimated")
+  const sugarWord = (x: Analysis) => (x.sugarPeak === null && x.macros.availCarbs < 10 ? `only ${Math.max(1, Math.round(x.macros.availCarbs))} g of carbs` : null);
+  const axes5: [ReturnType<typeof axesOf>, ReturnType<typeof axesOf>] = [a, b].map((x, k) => axesOf(st5[k]).map((ax) => (ax.label === RUBRIC.sugar.label && sugarWord(x) ? { ...ax, word: sugarWord(x)! } : ax))) as [ReturnType<typeof axesOf>, ReturnType<typeof axesOf>];
   const sources5 = sourcesLine([...videoSources(st5[0], ['sugarPeak', 'kcal']), ...videoSources(st5[1], ['sugarPeak', 'kcal'])], `${st5[0].slug}-vs-${st5[1].slug}`);
   // (one action on the end frame: the side whose action says a number of its own, else the left one)
   const acts = v5.map((s, k) => { const x = s.action(); return x ? { ...x, who: cmpName((k ? b : a).label) } : null; }), act = acts.find((x) => x && /\d/.test(x.line)) ?? acts.find(Boolean);
@@ -616,7 +619,7 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   const hit = gq ? Math.round(gq.decidedMin) : pk;
   // round 10: the bloodstream surge on the first side that has one (the same order as the peak: no alcohol first)
   const sg = ([...nonAlc, a, b].map((x) => { const s = surgeOf(x.built, x.glucose !== undefined); return s && { ...s, side: (x === a ? 0 : 1) as 0 | 1 }; })).find((x) => !!x);
-  const fx: PlanFx = { calmDay: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), paceMin: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1 || x.built.caffeine.doseMg > 0) ? PACE_FAST : PACE_MEAL /* (phase 4k, M1) */, surge: sg, peakMin: hit, teaserMin: hit, drinkAtMin: profile.drinkAtMin, wakeMin: profile.wakeMin, verdict: true, verdictTrophy: /^🏆/.test(verdictNow), outroS: end5.seconds,
+  const fx: PlanFx = { calmDay: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), paceMin: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1 || x.built.caffeine.doseMg > 0) ? PACE_FAST : PACE_MEAL /* (phase 4k, M1) */, surge: sg, peakMin: hit, teaserMin: hit, drinkAtMin: profile.drinkAtMin, wakeMin: profile.wakeMin, verdict: true, verdictTrophy: /^🏆/.test(verdictNow), outroS: end5.seconds, ...(cut === 'short' ? { celebS: 0.5 } : {}),
     lights: wa.flatMap((l, i) => [l, wb[i] ?? 0]).slice(0, 8), race: gq && gq.kind !== 'sugar' && gq.kind !== 'bedtime' && gq.kind !== 'alcohol' && gq.kind !== 'sugarG' && gq.kind !== 'kcal' ? race ?? undefined : undefined,
     heart: (() => { const ha = a.systems.find((s) => s.key === 'heart')?.levels, hb = b.systems.find((s) => s.key === 'heart')?.levels; return ha && hb ? Uint8Array.from(ha, (v, i) => Math.max(v, hb[i] ?? 0)) : undefined; })() };
   // the peak gets a moment of its own (its impact lands when both bodies are there)
@@ -763,9 +766,12 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   // round 18b (the short comparisons answered at 51-54 %): when the answer's moment starts a little before REVEAL_FROM,
   // the answer waits on that moment until REVEAL_FROM (its words are still on screen); never earlier
   {
-    const want = REVEAL_FROM * plan.seconds + 1 / 30;
+    let want = REVEAL_FROM * plan.seconds + 1 / 30;
     const pi = plan.cues.findIndex((c) => c.kind === 'peak');
     const pk = pi >= 0 ? plan.cues[pi] : undefined;
+    // (phase P2b: a Short whose readable end frame takes its last seconds: the answer's moment ends before REVEAL_FROM;
+    // the answer then waits to that moment's last held second, as long as that is in the second half)
+    if (pk) { const held = plan.frames.filter((x) => x.phase === 'main' && (x.beat === 'hold' || x.beat === 'end') && x.stop === pk.data?.v); const last = held[held.length - 1]; if (last && last.t < want && last.t - 0.2 >= 0.5 * plan.seconds) want = last.t - 0.2; }
     if (pk && pk.t < want) {
       const f = plan.frames.find((x) => x.t >= want);
       if (f && f.phase === 'main' && (f.beat === 'hold' || f.beat === 'end') && f.stop === pk.data?.v) {
@@ -776,7 +782,20 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   }
   // (phase 4j, critique M6: a lull says how much each body has taken up so far, as a share: a kcal guess keeps its number)
   // (phase P2: each side's own numbers first, video-segments CmpSide chips; the share taken up only when none are left)
-  plan = withCmpLulls(plan, v5[0].chips(), v5[1].chips(), (m) => takenUpAt(a.built, m, true), (m) => takenUpAt(b.built, m, true));
+  // (phase P2b, critique M11: a long glide of a comparison, 3.2 s or more without words, says one of each side's own
+  // numbers while there are any left: a lull with its chips, never a stretch that teaches nothing)
+  const chA = v5[0].chips(), chB = v5[1].chips();
+  {
+    const fs = plan.frames;
+    let runs = 0; for (let i = 0; i < fs.length; i++) if (fs[i].lull && !fs[i - 1]?.lull) runs++;
+    for (let i = 0; i < fs.length && runs < Math.max(chA.length, chB.length);) {
+      if (fs[i].phase !== 'main' || fs[i].beat !== 'glide' || fs[i].lull) { i++; continue; }
+      let j = i; while (j < fs.length && fs[j].phase === 'main' && fs[j].beat === 'glide' && !fs[j].lull) j++;
+      if ((j - i) / FPS >= 3.2 && (fs[j - 1].m ?? 0) < 1440) { const k0 = i + Math.round(0.3 * FPS), k1 = j - Math.round(1.0 * FPS); for (let k = k0; k < k1; k++) { fs[k].lull = true; fs[k].next = undefined; } runs++; } // (its NEXT chip only after it, as a planned lull's)
+      i = j;
+    }
+  }
+  plan = withCmpLulls(plan, chA, chB, (m) => takenUpAt(a.built, m, true), (m) => takenUpAt(b.built, m, true));
   plan.cmp5 = { ...(act ? { action: { line: `${act.who} · ${act.line}`, grade: act.grade } } : {}), nums: [...teleNumsOf(st5[0].numbers), ...teleNumsOf(st5[1].numbers, 'b:')], lines: [v5[0].lines, Object.fromEntries(Object.entries(v5[1].lines).map(([l, ks]) => [l, ks.map((k) => `b:${k}`)]))], axes: axes5,
     // (phase P2b, M5: both sides' real sources, the foods' data first; M11: the end frame that can be read in its time)
     sources: sources5, end: end5 };
@@ -835,6 +854,9 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
   // the alcohol peak and the alcohol-gone moment)
   const cafKeep = alc && cut === 'long' && (built?.caffeine.doseMg ?? 0) >= CAF_WITH_ALCOHOL_MG;
   const stops1 = cafKeep ? stops.map((s) => (s.min > 0 && /caffeine/i.test(s.title) ? { ...s, keep: true } : s)) : stops;
+  // (phase P2b, critique M11: a v5 Short reads its cards at the readable floor, 0.3 s a word + 0.5 s and its hand-over:
+  // its 30 s go to the answer at its moment; with alcohol its hook's question and the legal block keep the relaxed time)
+  if (spine && (cut === 'long' || (cut === 'short' && !alc))) fx1.brisk = true;
   let plan = planVideo(stops1, cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);
   // (phase P2b, M1/M11: a Short that left out its reveal, the answer at its moment, for its 30 s: its cards are read at the
   // readable floor, briskSeconds, so the answer fits)
@@ -874,11 +896,29 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
   }
   // (phase P2: a stay on one region the layout left over its cap is broken by a lull in it, when the cut still fits)
   if (spine && perceive) {
-    const overOf = (p: Plan) => { const runs = perceivedRuns(p.frames.filter((f) => f.phase === 'main').map((f) => ({ t: f.t, rs: seen(f) }))), cap = regionMaxS(p.seconds); const worst = [...runs].sort((x, y) => y.s - x.s)[0]; return worst && worst.s > cap - 0.3 ? worst : undefined; };
+    const overOf = (p: Plan, margin = 0.3) => { const runs = perceivedRuns(p.frames.filter((f) => f.phase === 'main').map((f) => ({ t: f.t, rs: seen(f) }))), cap = regionMaxS(p.seconds); const worst = [...runs].sort((x, y) => y.s - x.s)[0]; return worst && worst.s > cap - margin ? worst : undefined; };
     const o = overOf(plan);
     if (o) {
       const ms = [...new Set(plan.frames.filter((f) => f.t >= o.at && f.t <= o.at + o.s && (f.stop ?? 0) > 0).map((f) => f.stop!))];
-      for (const m of ms.slice(0, 4)) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, lullsAt: [m] }); if (keepsReveal(alt) && alt.seconds <= LENGTH[cut].max + 1e-6 && alt.seconds >= (plan.minS ?? LENGTH[cut].min) - 0.05 && !overOf(alt)) { plan = alt; break; } }
+      const okAlt = (alt: Plan) => keepsReveal(alt) && alt.seconds <= LENGTH[cut].max + 1e-6 && alt.seconds >= (plan.minS ?? LENGTH[cut].min) - 0.05 && !overOf(alt);
+      let done = false;
+      for (const m of ms.slice(0, 4)) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, lullsAt: [m] }); if (okAlt(alt)) { plan = alt; done = true; break; } }
+      // (phase P2b: a brisk plan's longer stays may need two lulls: one in each half of the stay)
+      if (!done && cut !== 'short') for (let i = 0; i < Math.min(4, ms.length) && !done; i++) for (let j = i + 1; j < Math.min(5, ms.length) && !done; j++) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, lullsAt: [ms[i], ms[j]] }); if (okAlt(alt)) { plan = alt; done = true; } }
+    }
+    // (phase P2b: a brisk Short, its first card held a little shorter, never under the reading floor, while the hook's
+    // question is still said before the first impact)
+    // (a Short's camera stays are measured a little stricter here: the margin the film's own measure needs)
+    if (overOf(plan, 0.8) && cut === 'short' && fx1.brisk) {
+      // (then, if it is still over, every card at the bare reading floor, the hook held longer so the impact stays put)
+      for (const tr of [{ firstTrimS: 0.6, introPadS: 0.8 }, { firstTrimS: 0.6, introPadS: 1.4, tight: true }]) {
+        const o0 = overOf(plan, 0.8);
+        if (!o0) break;
+        const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, ...tr }), o1 = overOf(alt, 0.8);
+
+
+        if (keepsReveal(alt) && !overOf(alt, -0.05) && (!o1 || o1.s < o0.s - 0.3) && (alt.peakT ?? Infinity) >= (fx1.questionByS ?? 0) - 0.1 && alt.seconds >= LENGTH[cut].min - 0.05 && alt.seconds <= LENGTH[cut].max + 1e-6) plan = alt;
+      }
     }
   }
   // (phase 4j, critique M6: a lull says how much the body has taken up so far, never 3-4 s without a card)

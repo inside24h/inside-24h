@@ -52,7 +52,11 @@ describe('phase 4h: what the video draws passes the render checks', () => {
     const ch = tls[2];
     expect(ch.hook).not.toMatch(/\bgot\b/);
     const chEnd = ch.frames.filter((f) => f.phase === 'outro').flatMap((f) => (f.texts ?? []).map((b) => b.text)).join(' ');
-    expect(chEnd).toMatch(/378\skcal\staken\sup\sby\syour\sbody/); // (a number keeps its unit: a no-break space)
+    // (phase P2b, critique 2026-12-06 M2: "Has that 378 kcal serving left you tomorrow?" was the critic's unfair question,
+    // the meal now asks its own number, answered by its reveal; a kcal question is still answered in kcal)
+    const chMain = ch.frames.filter((f) => f.phase === 'main').map((f) => f.card ?? '').join(' ');
+    if (/kcal[^?\n]*\?/.test(ch.hook)) expect(chEnd).toMatch(/378\skcal\staken\sup\sby\syour\sbody/); // (a number keeps its unit: a no-break space)
+    else expect(chMain).toMatch(/THE ANSWER: [ABC] \| /);
   }, 120_000);
 
   it('every item × cut: the timeline passes every check (perceived stays, end card, no text over text, BAC limits, the clock, the hook answered)', () => {
@@ -60,7 +64,12 @@ describe('phase 4h: what the video draws passes the render checks', () => {
     let n = 0;
     // (phase P2: and the v5 density, checkTimeline5, every video at least SPINE.FACTS_PER_10S, the median FACTS_MEDIAN)
     const per10: number[] = [];
-    for (const it of sweep(auditItems())) for (const cut of AUDIT_CUTS) { n++; const tl = filmSingleTimeline(it, cut); per10.push(density5(tl).factsPer10); bad.push(...show(tl)); }
+    // (owner decision 2026-12-10, "readability first": the HONEST count, video-telemetry honestFacts; the median per
+    // format, the long cuts on their own too, at least SPINE.FACTS_MEDIAN, every video at least SPINE.FACTS_PER_10S)
+    const perLong: number[] = [];
+    for (const it of sweep(auditItems())) for (const cut of AUDIT_CUTS) { n++; const tl = filmSingleTimeline(it, cut), f = density5(tl).factsPer10; per10.push(f); if (cut === 'long') perLong.push(f); bad.push(...show(tl)); }
+    console.log(`[timeline singles] long cuts: facts/10 s median ${median(perLong).toFixed(2)}`);
+    expect(median(perLong)).toBeGreaterThanOrEqual(SPINE.FACTS_MEDIAN);
     console.log(`[timeline singles] ${n} videos, ${bad.length} issues, facts/10 s median ${median(per10).toFixed(2)}, min ${Math.min(...per10).toFixed(2)}`, JSON.stringify(bad.slice(0, 8)));
     expect(bad.slice(0, 20)).toEqual([]);
     expect(median(per10)).toBeGreaterThanOrEqual(SPINE.FACTS_MEDIAN);
