@@ -2,7 +2,7 @@
 // is on the (logarithmic) slider; tapping it jumps the clock there, flies to the organ and opens that ladder rung
 // (cause → number → so what), with the number's depth layers. Pins that would overlap share one button.
 // The same story.events feed the video's footer ribbon (one list, foodStory.ts).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Part } from '../food/parse';
 import type { Profile } from '../../science/profile';
 import { uFromMinutes } from '../../time';
@@ -36,7 +36,17 @@ export function EventPins({ parts, profile, overMin = 0, drinkAt, onPin }: {
   /** jump the clock to `min` and fly to the organ (null: the whole body) */ onPin: (min: number, organ: string | null) => void;
 }) {
   const run = useRun(parts, profile, overMin);
-  const pins = useMemo(() => (run ? pinsOf(run.s) : []), [run]);
+  // pins closer than a 44 px touch box share one button, so no two boxes overlap (the row's width, measured)
+  const [wide, setWide] = useState(0);
+  const row = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWide(el.clientWidth));
+    ro.observe(el); setWide(el.clientWidth);
+    return () => ro.disconnect();
+  }, [run]);
+  const pins = useMemo(() => (run ? pinsOf(run.s, Math.max(0.06, wide > 0 ? 46 / wide : 0)) : []), [run, wide]);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => { setOpen(null); }, [run]);
   useEffect(() => {
@@ -50,7 +60,7 @@ export function EventPins({ parts, profile, overMin = 0, drinkAt, onPin }: {
   const label = (e: StoryEvent) => `${EVENT_WORD[e.key]}${e.numberKey && s.numbers[e.numberKey] ? `: ${s.numbers[e.numberKey].text}` : ''}, at ${hhmm(drinkAt + e.min)}`;
   const pin = open !== null ? pins[open] : null;
   return (
-    <div className="pins" role="group" aria-label="Moments of the day">
+    <div ref={row} className="pins" role="group" aria-label="Moments of the day">
       {pins.map((p, i) => (
         <button key={`${p.events[0].key}-${p.events[0].min}`} id={`pin-${i}`} className={`pin ${open === i ? 'on' : ''}`} style={{ ['--u' as string]: p.u }}
           aria-expanded={open === i} aria-controls="pinpop" aria-label={p.events.map(label).join('; ')}

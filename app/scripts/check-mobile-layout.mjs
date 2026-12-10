@@ -172,8 +172,19 @@ const MEASURE = (mode) => `(() => {
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !!hit && (hit === e || e.contains(hit) || hit.contains(e));
   }).map((e) => e.dataset.sn + '=' + e.textContent);
-  const pins = [...document.querySelectorAll('.pins .pin')].filter(vis).length; // phase P5: the story's events on the slider
-  return { W, H, share, clear, covered, docW, wide, controls, msg, nums, pins, started: !!document.querySelector('.calmbar, .moments') };
+  // phase P5: the story's events on the slider, each with a touch box of at least 44 x 44 px (its invisible ::before
+  // and the dot), and every point of that box (a 5 x 5 grid) really reaches that pin
+  const pinEls = [...document.querySelectorAll('.pins .pin')].filter(vis), pins = pinEls.length;
+  const pinTaps = pinEls.map((p) => {
+    const r = p.getBoundingClientRect(), b = getComputedStyle(p, '::before'), px = (v) => parseFloat(v) || 0;
+    // (::before is placed from the padding box: inside the border)
+    const pl = r.left + p.clientLeft, pt = r.top + p.clientTop, pr = pl + p.clientWidth, pb = pt + p.clientHeight;
+    const x0 = Math.min(r.left, pl + px(b.left)), x1 = Math.max(r.right, pr - px(b.right)), y0 = Math.min(r.top, pt + px(b.top)), y1 = Math.max(r.bottom, pb - px(b.bottom));
+    let hit = 0;
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const e = document.elementFromPoint(x0 + 1 + (i / 4) * (x1 - x0 - 2), y0 + 1 + (j / 4) * (y1 - y0 - 2)); if (e && (e === p || p.contains(e))) hit++; }
+    return { w: Math.round(x1 - x0), h: Math.round(y1 - y0), hit };
+  });
+  return { W, H, share, clear, covered, docW, wide, controls, msg, nums, pins, pinTaps, started: !!document.querySelector('.calmbar, .moments') };
 })()`;
 
 async function shot(page, file) {
@@ -371,6 +382,10 @@ try {
       if (mode === 'nogl' && !m.msg) fails.push(`${tag}: no friendly 2D-fallback message`);
       if (mode !== 'cold' && m.nums.length < MIN_NUMS) fails.push(`${tag}: only ${m.nums.length} of the food's own numbers above the fold (< ${MIN_NUMS})`);
       if (mode !== 'cold' && !m.pins) fails.push(`${tag}: no event pins on the slider`);
+      if (mode !== 'cold') {
+        console.log(`    pin touch boxes: ${m.pinTaps.map((t) => `${t.w}x${t.h} (${t.hit}/25 reach it)`).join(', ')}`);
+        for (const t of m.pinTaps) if (t.w < MIN_TAP - 0.5 || t.h < MIN_TAP - 0.5 || t.hit < 25) fails.push(`${tag}: an event pin's touch box is ${t.w}x${t.h} px, ${t.hit}/25 of it reaches the pin (< ${MIN_TAP} x ${MIN_TAP} px, all of it)`);
+      }
       if (m.pinpop) explain(`${tag} opened pin`, m.pinpop);
     }
     if (w > 720) continue;
