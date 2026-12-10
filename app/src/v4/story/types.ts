@@ -24,7 +24,8 @@ export interface StoryEvent {
 }
 export interface Ladder { min: number; organ: string; cause: string; effectKey: string; soWhat: string; actionKey?: string }
 export interface Surprise { numberKey: string; claim: string; anchor?: string; score: number; question: string; options: [string, string, string]; answer: 0 | 1 | 2 }
-export interface StoryAction { kind: 'bestTime' | 'pairWith' | 'swapFor' | 'tip'; text: string; grade: Level; sources: string[]; deltaKey?: string }
+export interface StoryAction { kind: 'bestTime' | 'pairWith' | 'swapFor' | 'tip'; text: string; grade: Level; sources: string[]; deltaKey?: string;
+  /** phase P2b: a best time's "Before 6:30 PM" as minutes before bedtime (the video's "at least 4.5 h before bed") */ beforeBedMin?: number }
 export type AxisKey = 'energy' | 'sugar' | 'fullness' | 'sleep' | 'nutrients';
 export const AXIS_KEYS: AxisKey[] = ['energy', 'sugar', 'fullness', 'sleep', 'nutrients'];
 export interface Axis { key: AxisKey; tier: 0 | 1 | 2 | 3 | null; word: string; why: string; numberKeys: string[]; grade: Level; sources: string[] }

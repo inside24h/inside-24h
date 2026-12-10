@@ -47,3 +47,49 @@ export const passesCompliance = (s: string) => complianceHits(s).length === 0;
 /** Words a health caption never uses (diet framing, cures, superlatives; research §5). Moved here from video-caption.ts
  *  (re-exported there): captions are stricter than the app (no "best", "miracle"), and every caption also passes LEXICON. */
 export const BANNED = /\b(cure[sd]?|detox|burn (it|them) off|weight loss|fat[- ]burning|best|miracle|toxins?|heal(s|ing)?)\b/i;
+
+// ---- Phase P2b (critique 2026-12-06, M9: one beer video said "Don't drive.", "We can't tell when you're safe to
+// drive." and "Alcohol-free 9+ h. Don't drive.", 10.8 s of its 48 s; the critiques of 10-29 and 10-30 had already
+// flagged the second) ----
+/** The ONE driving wording a video may show or say: the approved warning (video-body DRIVE_WARN, the same words). */
+export const VIDEO_DRIVE_WARN = 'Never safe to drive after drinking.';
+/** Any driving word. */
+export const DRIVE_ANY = /\bdriv(?:e|es|ing|er|ers|en)\b/i;
+/** The most distinct driving wordings one video has (and that one is VIDEO_DRIVE_WARN). */
+export const MAX_DRIVE_WORDINGS = 1;
+/** The lexicon of a video (cards, voice, chips, reveal, end frame), stricter than the app's: every LEXICON entry, plus no
+ *  driving words but the approved warning line, even a denial ("We can't tell when you're safe to drive." implies a
+ *  time when you are). */
+export const VIDEO_LEXICON: LexEntry[] = [
+  ...LEXICON,
+  { id: 'drive-wording', re: /^(?!\s*Never safe to drive after drinking\.?\s*$).*\bdriv(?:e|es|ing|er|ers|en)\b/is, why: 'a video says only the one approved driving warning' },
+  { id: 'safe-when', re: /\b(?:when|until|once|before)\s+(?:you(?:['’]re| are)|it(?:['’]s| is))\s+(?:safe|ok|okay|fine|fit)\b/i, why: 'implies a time when it is safe' },
+];
+/** The video lexicon entries a string breaks (a line of DRIVE warning wrapped in two, "Never safe to drive" /
+ *  "after drinking.", is the warning, not a new wording). */
+export function videoComplianceHits(s: string): LexEntry[] {
+  if (!s) return [];
+  const t = s.replace(/\s+/g, ' ').trim();
+  if (t && driveWordings([t]).every((w) => w === VIDEO_DRIVE_WARN)) return VIDEO_LEXICON.filter((e) => e.id !== 'drive-wording' && e.re.test(s));
+  return VIDEO_LEXICON.filter((e) => e.re.test(s));
+}
+/** The distinct driving wordings among a video's texts (cards, voice, chips): at most MAX_DRIVE_WORDINGS, and only
+ *  VIDEO_DRIVE_WARN; its wrapped parts count as the warning. */
+export function driveWordings(texts: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const s of texts) {
+    const t = (s ?? '').replace(/\s+/g, ' ').trim();
+    if (!DRIVE_ANY.test(t)) continue;
+    // (the warning itself, a wrapped first part of it, or a row that carries it: "BAC 0.01 % · Never safe to drive after drinking.")
+    const isWarn = VIDEO_DRIVE_WARN.startsWith(t) || (t.includes(VIDEO_DRIVE_WARN) && !DRIVE_ANY.test(t.split(VIDEO_DRIVE_WARN).join(' ')));
+    out.add(isWarn ? VIDEO_DRIVE_WARN : t);
+  }
+  return [...out];
+}
+/** The issues of a video's texts with driving: a wording other than the warning, or more than MAX_DRIVE_WORDINGS. */
+export function driveIssues(texts: readonly string[]): string[] {
+  const ws = driveWordings(texts), out: string[] = [];
+  for (const w of ws) if (w !== VIDEO_DRIVE_WARN) out.push(`driving wording other than the warning: "${w}"`);
+  if (ws.length > MAX_DRIVE_WORDINGS) out.push(`${ws.length} driving wordings (at most ${MAX_DRIVE_WORDINGS})`);
+  return out;
+}

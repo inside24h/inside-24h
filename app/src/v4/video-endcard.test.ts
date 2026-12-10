@@ -91,6 +91,9 @@ describe('phase 4e: the end card answers the hook (M-C)', () => {
     for (const id of ['lentils', 'pizza']) for (const cut of AUDIT_CUTS) {
       const it = ITEMS.find((i) => i.id === id)!, o = auditSingle(it.x, cut, 'A', AUDIT_PROFILE, it.vname);
       console.log(`[hook answers] ${id} ${cut}: "${o.hook.line2}" → "${o.after24?.big} / ${o.after24?.small}" · "${o.hero?.big}"`);
+      // (phase P2b, critique 2026-12-06 M2: a hook pool whose answer made no fair guess, "how much is left tomorrow? 1 % /
+      // 2 % / 4 %", asks the story's own number instead; that question is answered by its reveal, on screen, at its moment)
+      if (!hookClassOf(o.hook)) { const g = o.plan.spine?.guess; expect(!!g && g.claim.includes(g.options[g.answer]), `${id} ${cut}: "${o.hook.line2}"`).toBe(true); continue; }
       expect(ANSWER_OF[hookClassOf(o.hook) as HookClass].test([o.after24?.big, o.after24?.small, o.hero?.big, o.hero?.small].join('\n')), `${id} ${cut}`).toBe(true);
     }
   });

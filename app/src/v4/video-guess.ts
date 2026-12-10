@@ -70,6 +70,9 @@ export const QUESTION_POOL: Record<string, readonly string[]> = {
   'Guess: which is still in you at bedtime?': ['Guess: which is still in you at bedtime?', 'Guess: which one lasts until bedtime?', 'Guess: which is still there at bedtime?'],
   'Guess: which raises your blood sugar more?': ['Guess: which raises your blood sugar more?', 'Guess: which pushes your blood sugar higher?', 'Guess: which spikes your blood sugar more?'],
   'Guess: which has more sugar?': ['Guess: which has more sugar?', 'Guess: which one hides more sugar?', 'Guess: which packs more sugar?', 'Guess: more sugar, left or right?'],
+  // (phase P2b, critique M2: servings of another size asked per 100 ml or g)
+  'Guess: which has more sugar per 100 ml?': ['Guess: which has more sugar per 100 ml?', 'Guess: per 100 ml, which has more sugar?', 'Guess: more sugar per 100 ml, left or right?'],
+  'Guess: which has more sugar per 100 g?': ['Guess: which has more sugar per 100 g?', 'Guess: per 100 g, which has more sugar?', 'Guess: more sugar per 100 g, left or right?'],
   'Guess: which brings more alcohol?': ['Guess: which brings more alcohol?', 'Guess: which one has more alcohol?', 'Guess: more alcohol, left or right?'],
   'Guess: which has more calories?': ['Guess: which has more calories?', 'Guess: which one packs more calories?', 'Guess: more calories, left or right?'],
   // (phase 4j, critique M1: 115 g of soft pretzel vs 28 g of peanuts asked "which has more calories?": servings that
@@ -143,11 +146,14 @@ function chooseGuess0(a: GuessSide, b: GuessSide, opts: { bedMin?: number } = {}
   const ga0 = a.grams ?? 0, gb0 = b.grams ?? 0, sameSize = !(ga0 > 0 && gb0 > 0) || Math.abs(ga0 - gb0) <= 0.1 * Math.max(ga0, gb0);
   const fair = (x: number, y: number) => sameSize || (x - y) * (x / ga0 - y / gb0) > 0;
   const sizes = !sameSize && a.portion && b.portion ? ` (${a.portion} vs ${b.portion})` : '';
+  const per100u = /\bml\b/.test(a.portion ?? '') && /\bml\b/.test(b.portion ?? '') ? 'ml' : 'g', per100 = (g: number, of: number) => Math.round((1000 * g) / Math.max(1, of)) / 10;
   if (!anyAlcohol && sa >= 3 && sb >= 3 && Math.abs(sa - sb) >= 3 && Math.abs(sa - sb) >= 0.1 * Math.max(sa, sb) && fair(sa, sb)) {
     const w = (sa > sb ? 0 : 1) as 0 | 1, top = (s: GuessSide) => { const c = s.sugar; if (!c) return 30; let k = 0; for (let m = 1; m < Math.min(N, c.length); m++) if (c[m] > c[k]) k = m; return k; };
     const flat = Float32Array.from({ length: N }, () => 0);
-    return { kind: 'sugarG', question: 'Guess: which has more sugar?', winner: w, decidedMin: Math.max(top(a), top(b)),
-      answer1: `More sugar: ${the(sides[w].name)}.`, answer2: `${Math.round(w ? sb : sa)} g vs ${Math.round(w ? sa : sb)} g of sugar${w ? sizes.replace(/\((.+) vs (.+)\)/, '($2 vs $1)') : sizes}.`,
+    // (phase P2b, critique 2026-12-06 M2: "more sugar, left or right?" for 330 ml of cola against 250 ml of juice was no
+    // fair question: servings of another size are asked per 100 ml (or g), and answered so)
+    return { kind: 'sugarG', question: sameSize ? 'Guess: which has more sugar?' : `Guess: which has more sugar per 100 ${per100u}?`, winner: w, decidedMin: Math.max(top(a), top(b)),
+      answer1: `More sugar: ${the(sides[w].name)}.`, answer2: sameSize ? `${Math.round(w ? sb : sa)} g vs ${Math.round(w ? sa : sb)} g of sugar.` : `${per100(w ? sb : sa, w ? gb0 : ga0)} g vs ${per100(w ? sa : sb, w ? ga0 : gb0)} g per 100 ${per100u}.`,
       recap: `Answer: ${sides[w].name} had more sugar.`, progress: [flat, flat] };
   }
   // 4) round 13 (critic P1-3: red wine vs beer asked nothing; they leave the blood about together): two alcoholic
@@ -172,7 +178,12 @@ function chooseGuess0(a: GuessSide, b: GuessSide, opts: { bedMin?: number } = {}
       recap: tie ? `Answer: ${sides[0].name} and ${lowerName(sides[1].name)}, almost the same.` : `Answer: ${sides[w].name}, ${more.toLowerCase()}.`, progress: [flat, flat] };
   };
   if (a.alcohol && b.alcohol) return ask('alcohol', 'Guess: which brings more alcohol?', ga, gb, 'g of alcohol', 'More alcohol', 2, Math.max(later(a.bac), later(b.bac)));
-  if (!anyAlcohol && sa >= 1 && sb >= 1 && fair(sa, sb)) return ask('sugarG', 'Guess: which has more sugar?', sa, sb, 'g of sugar', 'More sugar', 3, Math.max(later(a.sugar), later(b.sugar)));
+  // (phase P2b, critique M2: servings of another size are asked per 100 ml or g, and answered so)
+  if (!anyAlcohol && sa >= 1 && sb >= 1 && fair(sa, sb)) {
+    if (sameSize) return ask('sugarG', 'Guess: which has more sugar?', sa, sb, 'g of sugar', 'More sugar', 3, Math.max(later(a.sugar), later(b.sugar)));
+    const g = ask('sugarG', `Guess: which has more sugar per 100 ${per100u}?`, per100(sa, ga0), per100(sb, gb0), `g per 100 ${per100u}`, 'More sugar', 0.5, Math.max(later(a.sugar), later(b.sugar)));
+    return { ...g, answer2: `${per100(g.winner ? sb : sa, g.winner ? gb0 : ga0)} g vs ${per100(g.winner ? sa : sb, g.winner ? ga0 : gb0)} g per 100 ${per100u}.` };
+  }
   // (phase 4j, critique M1: "More calories: Soft pretzel. 389 kcal vs 167 kcal." for 115 g against 28 g of peanuts,
   // which have more gram for gram): servings that differ are asked about as servings and answered with both amounts;
   // when gram for gram it is the other way round, the answer says so per 100 g (never a win on a serving's size)

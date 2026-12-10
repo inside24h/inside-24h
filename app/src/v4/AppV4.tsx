@@ -613,6 +613,7 @@ export default function AppV4() {
   const cmpOn = useRef(false); // the comparison video is being made
   const cmpRace = useRef<{ a: Float32Array; b: Float32Array } | null>(null); // the race out of the stomach (per minute)
   const cmpGuess = useRef<Guess | null>(null); // round 4: the guess this pair can answer clearly, and its answer
+  const cmpVerdict = useRef<string | null>(null); // (phase P2b: the comparison video's verdict, comparePlan: no driving words, no "about the same" where an axis differs)
   const [recBox, setRecBox] = useState<Format | null>(null);
   // a still of this moment (fallback when the browser cannot make video)
   const stillImage = async () => {
@@ -752,7 +753,7 @@ export default function AppV4() {
     // (phase 4h: QA renders record what every frame draws, scripts/render-sample.mjs writes it next to the video)
     const tele = !!HASH.get('render');
     if (tele) teleStart({ kind: 'single', cut: vidCut, seconds: plan.seconds, fps: 30, hook: `${hookNow.line1}\n${hookNow.line2}`, name: shortName(videoName),
-      ...(v5 ? { nums: v5.sp.nums, story: { guess: !!v5.sp.guess, cheat: v5.sp.end.cheat.length, alcohol: v5.base.alcohol } } : {}) }); // (phase P2: the story's numbers, for the density checks)
+      ...(v5 ? { nums: v5.sp.nums, story: { guess: !!v5.sp.guess, cheat: v5.sp.end.cheat.length, alcohol: v5.base.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } } : {}) }); // (phase P2: the story's numbers, for the density checks)
     const opts = { sound: vidSound !== 'none', soundMode: vidSound === 'sfx' ? 'sfx' as const : 'music' as const,
       soundFx: { fizzy: isFizzy(PRODUCT.name), solid: /bite/i.test(story.chapters[0]?.title ?? ''), seed: vSeed }, onTick: recTick,
       // the camera starts on the cold open's shot (the peak's organ), already set by the warm-up frames
@@ -854,7 +855,7 @@ export default function AppV4() {
     const race = cmpRace.current;
     const gq = cmpGuess.current;
     cmpOverlayRef.current = { hook: gq ? (hookVar === 'B' ? compareHookB(gq.question, cmpName(cmpRec.a.label), cmpName(cmpRec.b.label)) : gq.question) : hookForCompare(cmpName(cmpRec.a.label), cmpName(cmpRec.b.label), false).line1, guess: !!gq, race: race ? { a: race.a[mi], b: race.b[mi] } : undefined,
-      answer: gq ? { a1: gq.answer1, a2: gq.answer2, recap: gq.recap, kind: gq.kind, winner: gq.winner } : undefined, clock: hhmm(profile.drinkAtMin + mStop), progress: cmpRec.u, handle, stamp: stampFor(mStop), verdict: verdictOf(cmpRec.a, cmpRec.b, profile.glucoseUnit, gq && { tie: /^Almost the same/.test(gq.answer1) }), a: side(cmpRec.a), b: side(cmpRec.b),
+      answer: gq ? { a1: gq.answer1, a2: gq.answer2, recap: gq.recap, kind: gq.kind, winner: gq.winner } : undefined, clock: hhmm(profile.drinkAtMin + mStop), progress: cmpRec.u, handle, stamp: stampFor(mStop), verdict: cmpVerdict.current ?? verdictOf(cmpRec.a, cmpRec.b, profile.glucoseUnit, gq && { tie: /^Almost the same/.test(gq.answer1) }) /* (phase P2b: the video says its own verdict, comparePlan cmpVerdictOf) */, a: side(cmpRec.a), b: side(cmpRec.b),
       ...(() => { const bite = [cmpRec.a, cmpRec.b].map((x) => /bite/i.test(x.built.story.chapters[0]?.title ?? '')); return { solid: bite[0] && bite[1], mixed: bite[0] !== bite[1] }; })() }; // (phase 4b: "first bite" / "first sip" / "the start")
   }
   // the organ each body's current moment is about (the split-screen cameras frame both, the organs light up)
@@ -874,7 +875,7 @@ export default function AppV4() {
         // each side's words at each moment (as on screen); planCompare sets the reading times and the length
         // (round 9: the comparison's plan is built in video-story.ts, the same code the all-foods test runs)
         const cp = comparePlan(a, b, profile, vidCut), gq = cp.guess, plan = cp.plan;
-        cmpGuess.current = gq; cmpRace.current = cp.race;
+        cmpGuess.current = gq; cmpRace.current = cp.race; cmpVerdict.current = cp.verdict;
         cmpStops.current = plan.stops;
         if (HASH.get('vqa')) console.log('[vqa] plan', JSON.stringify({ seconds: plan.seconds, stops: plan.stops, guess: gq && { kind: gq.kind, q: gq.question, a: `${gq.answer1} ${gq.answer2}`, at: gq.decidedMin }, pages: plan.pages.map((p) => [p.stop, Math.round(p.s * 10) / 10, `${p.text} | ${p.textB ?? ''}`]), cues: plan.cues.map((c) => [Math.round(c.t * 1000) / 1000, c.kind, c.data?.label ?? c.data?.v ?? '']) }));
         const [FW, FH] = SIZE.reel;
@@ -884,7 +885,8 @@ export default function AppV4() {
         // (phase 4d: paired close-ups, both halves on one region of the body, each stay under the region cap)
         const split = splitPlanOf(plan.frames, sideOrgans);
         const tele = !!HASH.get('render'); // (phase 4h: the QA render's timeline)
-        if (tele) teleStart({ kind: 'compare', cut: vidCut, seconds: plan.seconds, fps: 30, hook: gq ? (hookVar === 'B' ? compareHookB(gq.question, cmpName(a.label), cmpName(b.label)) : gq.question) : hookForCompare(cmpName(a.label), cmpName(b.label), false).line1, name: `${cmpName(a.label)} vs ${cmpName(b.label)}`, nums: plan.cmp5?.nums }); // (phase P2: both sides' numbers)
+        if (tele) teleStart({ kind: 'compare', cut: vidCut, seconds: plan.seconds, fps: 30, hook: gq ? (hookVar === 'B' ? compareHookB(gq.question, cmpName(a.label), cmpName(b.label)) : gq.question) : hookForCompare(cmpName(a.label), cmpName(b.label), false).line1, name: `${cmpName(a.label)} vs ${cmpName(b.label)}`, nums: plan.cmp5?.nums,
+          ...(plan.cmp5?.end ? { story: { guess: !!gq, cheat: 0, alcohol: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), endAxes: plan.cmp5.end.lines.filter((l) => l.kind === 'axis').length } } : {}) }); // (phase P2: both sides' numbers; P2b: the axes its end frame chose)
         // each body's gauge, pinned to its organ in its own half (the cameras of CompareScene)
         const pinned = (): CmpOverlay => {
           const o = cmpOverlayRef.current!, cc = cmpCams.current;
@@ -918,7 +920,7 @@ export default function AppV4() {
           pin: 'Did the answer surprise you? The verdict can change with the time of day: try your own time in the app.',
           msg: vidSound !== 'none' && !audio ? 'This browser couldn’t add our soundtrack, so the video is silent. Add a sound when you post it.' : vidVoice && audio && !voice ? voiceMsg : undefined });
       } catch (e) { if ((e as Error).message === CANCELLED) { setShare(null); setCompare({ with: vsParts ?? undefined }); } else setShare({ state: 'error', msg: (e as Error).message }); }
-      cmpStops.current = null; setCmpRec(null); setCmpNever(false); recFr.current = null; vcue.current = null; setRecBox(null); cmpOn.current = false; cmpRace.current = null; cmpGuess.current = null;
+      cmpStops.current = null; setCmpRec(null); setCmpNever(false); recFr.current = null; vcue.current = null; setRecBox(null); cmpOn.current = false; cmpRace.current = null; cmpGuess.current = null; cmpVerdict.current = null;
     }, 1500); // let both bodies load (runs once, before the tab can be left)
   };
   // QA only: #cmpframe=<food>&phase=… mounts the two bodies at minute t and paints one comparison frame

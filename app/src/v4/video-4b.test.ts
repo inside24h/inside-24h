@@ -96,7 +96,9 @@ describe('phase 4b: B1 alcohol: no BAC or limit without the warning on the same 
     expect(first).toMatch(/BAC/); expect(first).toMatch(/Never safe to drive/); expect(first).toMatch(/for a 70\skg man/); // (a number keeps its unit: a no-break space)
     const out = fs.find((f) => f.phase === 'outro' && endTiming(f, o.plan.outroS).end > 0.9)!;
     const end = textsOf(logText(() => drawFrame(fakeCtx(0.56), 1080, 1920, SRC, singleOverlay(it, o, out), 'reel', out, o.plan, null))).join(' ');
-    expect(end).toMatch(/BAC/); expect(end).toMatch(/Never safe to drive/);
+    // (phase P2b, critique M11: the end frame shows only what can be read in its time; with alcohol that always includes
+    // the warning line, and a BAC number on it is never without it)
+    expect(end).toMatch(/Never safe to drive/); expect(bacUnwarned(end.split(' '))).toBe(false);
   });
 });
 
@@ -121,8 +123,8 @@ describe('phase 4b: B2 the organ a card names is lit, above every other, not hid
     expect(bad.slice(0, 10)).toEqual([]);
   }, 600_000);
   it('beer\'s "Kidneys" card: the kidneys glow, the bladder (full of urine) stays below them', () => {
-    const it = by('beer'), o = auditSingle(it.x, 'long', 'A', AUDIT_PROFILE, it.vname);
-    const fr = o.plan.frames.find((f) => f.beat === 'hold' && /kidneys/i.test(`${f.title} ${f.cap}`))!;
+    // (phase P2b: whichever cut has room for the kidneys' moment, the long cut first)
+    const it = by('beer'), fr = (['long', 'medium', 'short'] as const).map((cut) => auditSingle(it.x, cut, 'A', AUDIT_PROFILE, it.vname).plan.frames.find((f) => f.beat === 'hold' && /kidneys/i.test(`${f.title} ${f.cap}`))).find(Boolean)!;
     expect(fr).toBeTruthy();
     const { glow, hide } = bodyGlowAt(it.x.built, fr.m, 'bladder', false, cardNamed(fr));
     expect(glow.kidney_l).toBeGreaterThan(0.9); expect(glow.kidney_r).toBeGreaterThan(0.9);
@@ -168,13 +170,17 @@ describe('phase 4b: M2 the end card under "AFTER 24 HOURS" says the value at 24 
       const fr = o.plan.frames.find((f) => f.phase === 'outro' && endTiming(f, o.plan.outroS).end > 0.9)!;
       const boxes = logText(() => drawFrame(fakeCtx(0.56), 1080, 1920, SRC, singleOverlay(it, o, fr), 'reel', fr, o.plan, null)), ts = textsOf(boxes);
       // (the end card grew: its lines never overlap, the call to action and the loop line included)
-      const card = boxes.slice(Math.max(0, boxes.findIndex((b) => b.text === 'AFTER 24 HOURS'))).filter((b) => !b.deco);
+      // (phase P2b, critique M11: a v5 end frame shows only what can be read in its time, video-segments endFrameOf: no
+      // "AFTER 24 HOURS" block; its own lines, tagged 'end', never overlap; the model's 24 h value stays checked above)
+      const v5 = !!o.plan.spine?.end.lines?.length;
+      const card = v5 ? boxes.filter((b) => !b.deco && (b.v === 'end' || b.v?.startsWith('cheat:'))) : boxes.slice(Math.max(0, boxes.findIndex((b) => b.text === 'AFTER 24 HOURS'))).filter((b) => !b.deco);
+      if (v5 && card.length < 5) bad.push(`${it.id}: ${card.length} end frame lines`);
       for (let p = 0; p < card.length; p++) for (let q = p + 1; q < card.length; q++) { const A = card[p], B = card[q]; if (Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0) > 2 && Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0) > 2) bad.push(`${it.id}: end card lines overlap: "${A.text}" / "${B.text}"`); }
       const h = ts.indexOf('AFTER 24 HOURS'), nb = (t: string) => t.replace(/ /g, ' ');
       const j = h < 0 ? -1 : ts.slice(h + 1, h + 5).findIndex((t) => nb(t).length >= 3 && nb(a.big).startsWith(nb(t)));
-      if (h < 0 || j < 0) bad.push(`${it.id}: the 24 h value is not under the heading (${ts.slice(0, 6).join(' | ')})`);
+      if (!v5 && (h < 0 || j < 0)) bad.push(`${it.id}: the 24 h value is not under the heading (${ts.slice(0, 6).join(' | ')})`);
       // (phase 4j, critique M2: "Peak" exactly when the hero is its series' own highest value, never "Peak: At bedtime: 45 mg")
-      if (o.hero && o.hero.peak && !ts.some((t) => t.startsWith('Peak:'))) bad.push(`${it.id}: the hero is not labelled as the peak`);
+      if (!v5 && o.hero && o.hero.peak && !ts.some((t) => t.startsWith('Peak:'))) bad.push(`${it.id}: the hero is not labelled as the peak`);
       if (o.hero && !o.hero.peak && ts.some((t) => t.startsWith('Peak:'))) bad.push(`${it.id}: a hero that is no peak is labelled as one: ${o.hero.big}`);
     }
     expect(bad.slice(0, 10)).toEqual([]);

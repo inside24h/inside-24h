@@ -8,7 +8,8 @@
 // SAME drawing functions in a headless frame loop (video-telemetry.test.ts), and both are judged by checkTimeline here
 // (scripts/qc-render.mjs bundles this file), so the tests and the rendered videos can no longer disagree.
 import { perceivedRuns, regionMaxS, REGION, regionOf, topicRegion, type Shot } from './video-cam';
-import { cardNamed, SEG_FOCUS_V } from './video-body';
+import { cardNamed, DRIVE_WARN, SEG_FOCUS_V } from './video-body';
+import { DRIVE_ANY as DRIVE_ANY_LEX } from './story/compliance';
 import { hookAnswerIssue } from './video-hook';
 import { BED_TITLE, genericCard, MORNING_NO_FACT, MORNING_TITLE, TOD_MIN } from './video-beats';
 import { alikeCards, nearSame, plainLatin, sameWords } from './video-names';
@@ -37,6 +38,9 @@ export interface TeleFrame {
    *  that carry them, the v5 roles on screen (TeleBox.r), and a visual event starting on this frame (a cue: a new
    *  moment, page, impact, micro-beat, graph or reveal) */
   nums?: string[]; vis?: string[]; roles?: string[]; ev?: true;
+  /** phase P2b (critique M8): the spoken word-by-word caption on this frame, its words and where it was drawn (the
+   *  captioner draws it after the frame: teleSaid) */
+  said?: { text: string; x0: number; y0: number; x1: number; y1: number };
 }
 /** Phase P2: a story number as the timeline knows it (for matching the words drawn: an untagged "35 g of sugar"). */
 export interface TeleNum { key: string; value: number; unit: string; range?: [number, number] }
@@ -47,7 +51,10 @@ export const teleNumsOf = (N: Record<string, { key: string; value: number; unit:
 export interface Timeline { v: 1; kind: 'single' | 'compare'; cut: string; seconds: number; fps: number; hook: string; name: string; frames: TeleFrame[];
   /** phase P2: the item's story numbers (a comparison: both sides, the second side's keys prefixed "b:"), and what the
    *  story offers (`guess`: its question has 3 options; `cheat`: how many cheat-sheet lines it has; `alcohol`) */
-  nums?: TeleNum[]; story?: { guess: boolean; cheat: number; alcohol: boolean } }
+  nums?: TeleNum[]; story?: { guess: boolean; cheat: number; alcohol: boolean;
+    /** phase P2b (M1): the guess's answer: its minute on the story's clock and the option as shown ("33 mg") */ answer?: TeleAnswer;
+    /** phase P2b (M11): the cheat-sheet lines and the axes the end frame shows (what fits its reading time) */ endCheat?: number; endAxes?: number } }
+export interface TeleAnswer { key: string; min: number; option: string; letter: string; value: number; unit: string }
 export interface TeleMeta { kind: 'single' | 'compare'; cut: string; seconds: number; fps: number; hook: string; name: string; nums?: TeleNum[]; story?: Timeline['story'] }
 
 let rec: { meta: TeleMeta; frames: TeleFrame[]; scene: TeleScene | null } | null = null;
@@ -56,6 +63,11 @@ export function teleStart(meta: TeleMeta) { rec = { meta, frames: [], scene: nul
 export const teleOn = () => !!rec;
 /** What the body shows on the frame about to be drawn (the exporter, after it has set the camera and the glow). */
 export function teleScene(s: TeleScene) { if (rec) rec.scene = s; }
+/** Phase P2b (M8): the spoken caption the captioner drew over the frame just recorded (its words and box). */
+export function teleSaid(text: string, box: { x: number; y: number; w: number; h: number }) {
+  const f = rec?.frames[rec.frames.length - 1];
+  if (f) f.said = { text, x0: Math.round(box.x), y0: Math.round(box.y), x1: Math.round(box.x + box.w), y1: Math.round(box.y + box.h) };
+}
 /** The timeline so far, and recording stops. */
 export function teleStop(): Timeline | null { const r = rec; rec = null; return r ? { v: 1, ...r.meta, frames: r.frames } : null; }
 
@@ -450,12 +462,93 @@ export function numbersShown(text: string, nums: readonly TeleNum[]): string[] {
   return [...new Set(out)];
 }
 export interface Density5 {
-  seconds: number; facts: number; factsPer10: number; keys: string[]; visuals: number;
+  /** phase P2b: `facts` / `factsPer10` are the HONEST count (honestFacts: the distinct things a viewer learns in the story
+   *  before the end frame, per 10 s of that story); `inflated` / `inflatedPer10` are the P2 count (every live gauge
+   *  reading a fact of its own, over the whole video), kept only to report the difference */
+  seconds: number; facts: number; factsPer10: number; storyS: number; learned: string[]; inflated: number; inflatedPer10: number; keys: string[]; visuals: number;
   itemShare: number; genericShare: number; questionT: number; guessT: number; guessHeld: number; revealT: number; endStartT: number; endS: number;
   axes: number; cheat: number; sources: boolean; actions: number; overused: string[]; /** each number's visuals */ uses: Record<string, string[]>; eventGap: { s: number; at: number }; bacRowMax: number; legalShare: number; bacFrames: number;
 }
 const sp1 = (x: string) => x.replace(/[\s ]+/g, ' ').trim(); // (a number keeps its unit with a no-break space)
 const isHead = (text: string, hook: string) => sp1(text).length >= 3 && sp1(hook).includes(sp1(text));
+/** Phase P2b (critique 2026-12-06, M11): the HONEST density. The P2 count (density5 `inflated`) added every live gauge
+ *  reading as a fact and divided by the whole video, end frame included, so it said 5.3-10.9 facts per 10 s where a
+ *  viewer learned 1.8-3.9. Counted here, as the critic counted by hand: the distinct things a viewer LEARNS in the story
+ *  (before the end frame), each once:
+ *    - a statement (a card, a lull's fact, a pin on the curve, the headline's number line) that is on screen at least
+ *      HONEST.SEEN_S and brings a story number not seen before; or, with no story number, one that is no generic card
+ *      and not alike to one already counted (a safety card, "Caffeine masks drowsiness, not impairment.");
+ *    - the answer (the reveal), once;
+ *    - each kind of gauge or curve the first time it is seen (its later readings are no new fact);
+ *  never the guess's options, the question, the sources, a NEXT chip or a live reading's new value. Per 10 s of the story
+ *  before the end frame (the end frame is for a pause or a screenshot, not counted either way). */
+export const HONEST = { SEEN_S: 1.0 } as const;
+/** What a gauge measures, from its words (its readings change, what it measures does not). */
+const GAUGE_KINDS: [RegExp, string][] = [[/\bBAC\b|alcohol|focus|‰|\d\s*%\s*·?\s*(?:US|EU)/i, 'bac'], [/caffeine/i, 'caffeine'], [/blood sugar|glucose|usual/i, 'glucose'], [/blood fat|triglycer/i, 'tg'],
+  [/urine|bladder/i, 'urine'], [/fiber/i, 'fiber'], [/\bgut\b|of it now/i, 'gut'], [/stomach/i, 'stomach'], [/water/i, 'water'], [/sugar/i, 'sugar'], [/protein/i, 'protein'], [/\bfat\b/i, 'fat'], [/kcal|energy/i, 'energy']];
+const gaugeKind = (s: string) => GAUGE_KINDS.find(([re]) => re.test(s))?.[1] ?? '';
+export function honestFacts(tl: Timeline): { facts: number; per10: number; seconds: number; items: string[] } {
+  const dt = 1 / tl.fps, fs = tl.frames, nums = tl.nums ?? [];
+  const endIdx = fs.findIndex((f) => f.end >= 0.98 || f.phase === 'outro'), endT = endIdx >= 0 ? fs[endIdx].t : tl.seconds;
+  const story = fs.filter((f) => f.t < endT - 1e-9 && f.phase !== 'outro');
+  const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
+  // statement → first time, seconds on screen, story keys
+  type Kind = 'card' | 'pin' | 'gauge' | 'reveal' | 'head';
+  const st = new Map<string, { t: number; s: number; keys: Set<string>; kind: Kind }>();
+  const add = (id: string, kind: Kind, t: number, s: number, keys: readonly string[]) => {
+    let e = st.get(id); if (!e) st.set(id, (e = { t, s: 0, keys: new Set(), kind }));
+    e.s += s; for (const k of keys) if (!/^(?:live|ch|act|rule):/.test(k)) e.keys.add(k);
+  };
+  const hookLines = tl.hook.split('\n').map(flat).filter(Boolean);
+  // (a number said with its unit, as a token: two cards that say "45 min" teach it once, story key or not)
+  const tokens = (s: string) => Array.from(s.replace(/(\d+)\s*h\s+(\d+)\s*min/g, (_a, h: string, m: string) => `${Number(h) * 60 + Number(m)} min`).matchAll(NUM_RE)).map((m) => `n:${m[1].replace(',', '.')}${m[2] ? `-${m[2]}` : ''}${unitOf(m[3])}`).filter((x) => !/^n:(?:24|0)h$/.test(x));
+  const kindWords = (s: string) => s.replace(/[+\-–]?\d+(?:[.,]\d+)?/g, '#').replace(/\b(?:now|over|under|still|peak|at its)\b/gi, '').replace(/[^a-z#%‰ ]/gi, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  for (const f of story) {
+    // (the cards, every frame: "TITLE | words", a comparison's sides joined by " || "; a lull's live gauge is a gauge)
+    for (const c of (f.card ?? '').split(' || ').filter(Boolean)) {
+      const w = flat(cardBody(c));
+      if (!w || hookLines.includes(w) || /^(?:Coming up|Still to come):/i.test(w) || /^STILL TO COME$/.test(cardHead(c))) continue;
+      if (LIVE_CARD.test(cardHead(c))) add(`gauge:${gaugeKind(c) || cardHead(c).toLowerCase()}`, 'gauge', f.t, dt, []);
+      else add(`card:${w}`, 'card', f.t, dt, [...numbersShown(w, nums), ...tokens(w)]);
+    }
+    if (!f.texts) continue;
+    const ds = 3 * dt; // (the word blocks are kept on every 3rd frame)
+    const seen = new Set<string>();
+    for (const b of f.texts) {
+      if ((b.a ?? 1) < 0.5 || b.deco || b.r === 'guess' || b.r === 'sources' || b.r === 'q') continue;
+      const ks = [...(b.k ? b.k.split(',') : []), ...numbersShown(b.text, nums), ...tokens(b.text)];
+      let id = '', kind: Kind | null = null;
+      if (b.r === 'reveal') { id = 'reveal'; kind = 'reveal'; }
+      else if (b.v?.startsWith('pin:')) { id = b.v; kind = 'pin'; }
+      else if (b.r === 'bacRow' || b.r === 'bacFull') { id = 'gauge:bac'; kind = 'gauge'; }
+      else if (b.v === 'panel' || b.v?.startsWith('gauge:')) {
+        // (one gauge is one visual: what it measures, from all its words, "# mg caffeine still in your body" all day long)
+        const vv = b.v === 'panel' ? 'panel' : b.v.replace(/^(gauge:[a-z]+).*$/, '$1');
+        if (seen.has(`v:${vv}`)) continue;
+        seen.add(`v:${vv}`);
+        const all = f.texts.filter((x) => x.v === b.v && (x.a ?? 1) >= 0.5).map((x) => x.text).join(' ');
+        id = `gauge:${gaugeKind(all) || kindWords(b.text)}`; kind = 'gauge';
+      } else if (hookLines.includes(flat(b.text)) && !/\?$/.test(flat(b.text)) && ks.length) { id = `head:${flat(b.text)}`; kind = 'head'; }
+      if (!kind || seen.has(id)) continue;
+      seen.add(id);
+      add(id, kind, f.t, ds, kind === 'gauge' ? [] : ks);
+    }
+  }
+  const items: string[] = [], keysSeen = new Set<string>(), worded: string[] = [];
+  for (const [id, e] of [...st].sort((a, b) => a[1].t - b[1].t)) {
+    if (e.s < HONEST.SEEN_S - 1e-6) continue;
+    const text = id.replace(/^(?:card|pin|head|gauge):/, '');
+    let learned = false;
+    if (e.kind === 'reveal' || e.kind === 'gauge') learned = true;
+    else if ([...e.keys].some((k) => !keysSeen.has(k))) learned = true;
+    else if (!e.keys.size && e.kind === 'card' && !genericCard(text) && !worded.some((w) => nearSame(w, text))) learned = true;
+    for (const k of e.keys) keysSeen.add(k);
+    if (e.kind === 'card') worded.push(text);
+    if (learned) items.push(id);
+  }
+  const seconds = Math.max(1, endT);
+  return { facts: items.length, per10: (10 * items.length) / seconds, seconds, items };
+}
 /** The v5 density of a timeline (see SPINE). */
 export function density5(tl: Timeline): Density5 {
   const dt = 1 / tl.fps, fs = tl.frames, nums = tl.nums ?? [];
@@ -482,7 +575,8 @@ export function density5(tl: Timeline): Density5 {
     let head = false;
     for (const b of f.texts ?? []) {
       // (the guess's options are not facts until the reveal says which one is)
-      if ((b.a ?? 1) < 0.5 || b.deco || b.r === 'guess' || b.r === 'sources') continue; // (nor the sources line's name)
+      // (nor the curve panel's scale and hour marks, "1 h" on the time axis, nor its "you are here": phase P2b)
+      if ((b.a ?? 1) < 0.5 || b.deco || b.r === 'guess' || b.r === 'sources' || b.v === 'axis' || b.v === 'here' || b.v === 'panelBox') continue; // (nor the sources line's name)
       if (b.r === 'score' && !b.k) continue; // (an axis word says the rubric's rule, "Nothing at 20% DV or more": not a number of the food)
       if (b.k) { for (const k of b.k.split(',')) { if (!label(b.text) && !SERVING.has(k)) ks.add(k); use(k, b.v ?? `t:${k}`); } continue; }
       if (isHead(b.text, tl.hook)) { head = true; continue; }
@@ -537,9 +631,10 @@ export function density5(tl: Timeline): Density5 {
   // (the full legal block: tagged in v5; a v4 timeline drew the full block with every blood alcohol number)
   const v5 = fs.some((f) => f.roles?.length);
   const legal = v5 ? fs.filter((f) => has(f, 'bacFull')).length : bacF.length;
-  const facts = keys.size + visuals.size;
+  // (phase P2b: the honest count, honestFacts; the P2 count, every live reading a fact of its own, stays as `inflated`)
+  const inflated = keys.size + visuals.size, hf = honestFacts(tl);
   return {
-    seconds: tl.seconds, facts, factsPer10: (10 * facts) / Math.max(1, tl.seconds), keys: [...keys], visuals: visuals.size,
+    seconds: tl.seconds, facts: hf.facts, factsPer10: hf.per10, storyS: hf.seconds, learned: hf.items, inflated, inflatedPer10: (10 * inflated) / Math.max(1, tl.seconds), keys: [...keys], visuals: visuals.size,
     itemShare: mainS.length ? withNum / mainS.length : 0, genericShare: carded.length ? generic.length / carded.length : 0,
     questionT: qf ? qf.t : Infinity, guessT, guessHeld, revealT, endStartT, endS: best, axes, cheat, sources, actions, overused, uses: Object.fromEntries([...visOf].map(([k, v]) => [k, [...v]])), eventGap: gap, bacRowMax, legalShare: legal / Math.max(1, fs.length), bacFrames: bacF.length,
   };
@@ -549,7 +644,7 @@ export function density5(tl: Timeline): Density5 {
 export function checkTimeline5(tl: Timeline): TeleIssue[] {
   const out: TeleIssue[] = [], d = density5(tl), S = SPINE, cmp = tl.kind === 'compare';
   const pct = (x: number) => `${Math.round(100 * x)} %`;
-  if (d.factsPer10 < S.FACTS_PER_10S - 1e-9) out.push({ check: 'density', text: `${d.factsPer10.toFixed(2)} facts per 10 s (${d.keys.length} numbers + ${d.visuals} visuals in ${fmt(d.seconds)} s; at least ${S.FACTS_PER_10S})` });
+  if (d.factsPer10 < S.FACTS_PER_10S - 1e-9) out.push({ check: 'density', text: `${d.factsPer10.toFixed(2)} honest facts per 10 s (${d.facts} learned in ${fmt(d.storyS)} s of story; at least ${S.FACTS_PER_10S})` });
   if (d.itemShare < S.ITEM_SHARE - 1e-9) out.push({ check: 'item number', text: `an item-specific number on screen ${pct(d.itemShare)} of the story (at least ${pct(S.ITEM_SHARE)})` });
   if (d.genericShare > S.GENERIC_MAX + 1e-9) out.push({ check: 'generic text', text: `${pct(d.genericShare)} of the card time says no number (at most ${pct(S.GENERIC_MAX)})` });
   if (!(d.questionT <= S.QUESTION_BY_S + 1e-6)) out.push({ check: 'question', text: d.questionT === Infinity ? 'no question fully on screen' : `the question fully on screen at ${fmt(d.questionT)} s (by ${S.QUESTION_BY_S} s)` });
@@ -559,10 +654,20 @@ export function checkTimeline5(tl: Timeline): TeleIssue[] {
     else if (d.guessHeld < 0.95) out.push({ check: 'guess', text: `the guess held ${pct(d.guessHeld)} of the time until the reveal` });
   }
   // (a single video reveals its guess; one with no guess, its own question answered by the story, has nothing to reveal)
-  if ((cmp || wantGuess) && !(d.revealT >= d.endStartT - S.REVEAL_WINDOW_S - 1e-6 && d.revealT < d.endStartT)) out.push({ check: 'reveal', text: d.revealT === Infinity ? 'no reveal on screen' : `the reveal at ${fmt(d.revealT)} s, the end frame at ${fmt(d.endStartT)} s (within the last ${S.REVEAL_WINDOW_S} s before it)` });
+  // (phase P2b, critique M1: a single video's reveal comes at the moment the answer happens, its clock at the answer's
+  // minute, before the end frame; a comparison, and a timeline from before P2b with no answer in it, keep the P2 window)
+  const ans = tl.story?.answer;
+  if (!cmp && wantGuess && ans) out.push(...revealIssues(tl, ans, d));
+  else if ((cmp || wantGuess) && !(d.revealT >= d.endStartT - S.REVEAL_WINDOW_S - 1e-6 && d.revealT < d.endStartT)) out.push({ check: 'reveal', text: d.revealT === Infinity ? 'no reveal on screen' : `the reveal at ${fmt(d.revealT)} s, the end frame at ${fmt(d.endStartT)} s (within the last ${S.REVEAL_WINDOW_S} s before it)` });
+  out.push(...checkTimelineP2b(tl));
   if (d.endS < S.END_MIN_S - 1e-6) out.push({ check: 'end frame', text: `fully on screen ${d.endS.toFixed(2)} s (at least ${S.END_MIN_S} s)` });
-  if (d.axes < AXIS_LABELS.length) out.push({ check: 'end frame', text: `${d.axes} of the ${AXIS_LABELS.length} axes on the end frame` });
-  const cheatNeed = cmp ? 0 : Math.min(3, tl.story?.cheat ?? 3);
+  // (phase P2b, M11: every axis the end frame chose, at least END_AXES_MIN of the five: no more items than can be read)
+  // (a comparison's end frame, cmpEndOf: the axes on which the two differ that fit, every one it chose)
+  const axesNeed = tl.story?.endAxes === undefined ? AXIS_LABELS.length : cmp ? tl.story.endAxes : Math.max(END_AXES_MIN, tl.story.endAxes);
+  if (d.axes < axesNeed) out.push({ check: 'end frame', text: `${d.axes} of the ${AXIS_LABELS.length} axes on the end frame (at least ${axesNeed})` });
+  // (phase P2b, critique M11: the end frame shows only what can be read in its time, video-segments endFrameOf; the
+  // cheat lines it chose, `endCheat`, are all there. A timeline from before P2b keeps the P2 rule)
+  const cheatNeed = cmp ? 0 : tl.story?.endCheat !== undefined ? tl.story.endCheat : Math.min(3, tl.story?.cheat ?? 3);
   if (d.cheat < cheatNeed) out.push({ check: 'end frame', text: `${d.cheat} cheat-sheet lines on the end frame (the story has ${tl.story?.cheat ?? '?'})` });
   if (!d.sources) out.push({ check: 'end frame', text: 'no "Sources:" line on the end frame' });
   if (d.actions < S.ACTIONS_MIN) out.push({ check: 'action', text: `${d.actions} actions in the story (at least ${S.ACTIONS_MIN})` });
@@ -570,5 +675,120 @@ export function checkTimeline5(tl: Timeline): TeleIssue[] {
   if (d.eventGap.s > S.EVENT_GAP_S + 1e-6) out.push({ check: 'visual events', text: `${fmt(d.eventGap.s)} s with nothing new from ${fmt(d.eventGap.at)} s (at most ${S.EVENT_GAP_S} s)` });
   if (d.bacRowMax > S.BAC_ROW_LINES) out.push({ check: 'BAC row', text: `the compact limits row in ${d.bacRowMax} lines (at most ${S.BAC_ROW_LINES})` });
   if (d.legalShare > S.LEGAL_MAX + 1e-9) out.push({ check: 'BAC row', text: `the full legal block on screen ${pct(d.legalShare)} of the video (at most ${pct(S.LEGAL_MAX)})` });
+  return out;
+}
+
+// ---- Phase P2b (critique 2026-12-06, video-critique-2026-12-06.md: B1, M1-M11) ----
+// What the critic found in the rendered v36 samples that no check saw: an end frame that says "Sleep: No effect
+// expected" beside 33 mg of caffeine at bedtime, a reveal at +24:00 for a bedtime question, the answer on the curve
+// panel at 6 s, labels over labels and the curve through them, captions over the panel saying another thing than the
+// card, three driving cards in one beer video, "Sources: Inside 24h", an unreadable reveal and end frame. Each is checked
+// here on what is drawn (and said), so a rendered video (qc-render) and the headless sweep are held to the same rules.
+/** The least seconds words are on screen to be read: 0.3 s a word + 0.5 s (critique M11). */
+export const READ_FLOOR = (words: number) => 0.3 * words + 0.5;
+/** The fewest of the five axes an end frame shows (video-segments END_MIN_AXES). */
+export const END_AXES_MIN = 3;
+/** The clock at the reveal is the answer's minute, within this share of it (or REVEAL_CLOCK_MIN minutes). */
+export const REVEAL_CLOCK_SHARE = 0.08, REVEAL_CLOCK_MIN = 15;
+/** Any driving wording; the only one a video may show is DRIVE_WARN (critique M9). */
+export const DRIVE_ANY = DRIVE_ANY_LEX; // (story/compliance: the one definition)
+const wordsIn = (s: string) => s.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+/** True when a line says the answer: its number in the answer's unit, or a range that holds it ("1–4 h" for 3 h). */
+export function holdsAnswer(l: string, a: { value: number; unit: string }): boolean {
+  const toU = (v: number, u: string) => (/^min/.test(u) && a.unit === 'h' ? v / 60 : /^h/.test(u) && a.unit === 'min' ? v * 60 : v);
+  const same = (u: string) => u === a.unit || (/^(?:h|min)/.test(u) && /^(?:h|min)/.test(a.unit));
+  const s = l.replace(/(\d+)\s*h\s+(\d+)\s*min/g, (_x, h: string, m: string) => `${Number(h) * 60 + Number(m)} min`);
+  for (const m of s.matchAll(/(\d+(?:\.\d+)?)\s*(?:[–-]\s*(\d+(?:\.\d+)?)\s*)?(h(?:ours?)?|min(?:utes?)?|mg|ml|g|%|kcal)(?![a-z])/gi)) {
+    const u = m[3].toLowerCase().replace(/^hours?$/, 'h').replace(/^minutes?$/, 'min');
+    if (!same(u)) continue;
+    const lo = toU(Number(m[1]), u), hi = m[2] !== undefined ? toU(Number(m[2]), u) : lo, tol = Math.max(0.02 * a.value, a.unit === 'h' ? 0.25 : 0.5);
+    if (a.value >= lo - tol && a.value <= hi + tol) return true;
+  }
+  return false;
+}
+/** The guessed quantities a live curve reads out (its readings before the reveal would say the answer). */
+const LIVE_OF_ANSWER = /^(?:caffeineAtBedMg|caffeineMg|sugarPct|sugarPeak|bacPeak)$/;
+/** M1, M11: the reveal at the answer's moment (the clock), read in time, and nothing says the answer before it. */
+function revealIssues(tl: Timeline, a: TeleAnswer, d: Density5): TeleIssue[] {
+  const out: TeleIssue[] = [], dt = 1 / tl.fps, fs = tl.frames;
+  if (d.revealT === Infinity) return [{ check: 'reveal', text: 'no reveal on screen' }];
+  if (!(d.revealT < d.endStartT)) out.push({ check: 'reveal', text: `the reveal at ${fmt(d.revealT)} s is not before the end frame (${fmt(d.endStartT)} s)` });
+  const rf = fs.find((f) => f.t >= d.revealT - 1e-6), clk = clockMinutes(rf?.clock);
+  // (an answer in the first half hour, "in your blood within 5 min", comes at the first stop the opening's clock allows:
+  // by +0:30 at the latest, never before the answer has happened)
+  if (!(clk >= a.min - REVEAL_CLOCK_MIN && clk - a.min <= Math.max(REVEAL_CLOCK_MIN, REVEAL_CLOCK_SHARE * a.min, 30 - a.min))) out.push({ check: 'reveal', text: `the reveal at ${fmt(d.revealT)} s with the clock at ${rf?.clock ?? '?'}, the answer happens at +${Math.floor(a.min / 60)}:${String(Math.round(a.min % 60)).padStart(2, '0')}` });
+  // M11: on screen long enough for all its words (the reveal's own words and its card's)
+  let run = 0, best = 0; for (const f of fs) { if (f.roles?.includes('reveal')) { run += dt; best = Math.max(best, run); } else run = 0; }
+  // (its words: every block of the reveal, its answer and its card's lines, and the card's kicker "THE ANSWER: A")
+  const rw = new Set<string>(); for (const f of fs) if (f.roles?.includes('reveal')) { for (const b of f.texts ?? []) if (b.r === 'reveal' && (b.a ?? 1) >= 0.5) rw.add(b.text.trim()); if (f.card && /^THE ANSWER/i.test(f.card)) rw.add(cardHead(f.card)); }
+  const words = [...rw].reduce((x, s) => x + wordsIn(s), 0);
+  if (best + 1e-6 < READ_FLOOR(words)) out.push({ check: 'reveal', text: `on screen ${best.toFixed(2)} s for ${words} words (at least ${READ_FLOOR(words).toFixed(1)} s: 0.3 s a word + 0.5 s)` });
+  // M1: no spoiler before the reveal (the guess's options, the question and the headline aside)
+  const hook = tl.hook.split('\n').map((x) => x.trim());
+  for (const f of fs) {
+    if (f.t >= d.revealT - 1e-6) break;
+    // (the panel's scale and hour marks are the axis, not a statement: "3 h" on the time axis says no answer)
+    // (nor a gauge's time window, "urine made in the last 3h", for an answer that is a time)
+    // (nor a live reading of another quantity, "5.3 g of it now" in the gut, for a guess about the fiber's grams: the
+    // curve of the guessed quantity itself, caffeine or blood sugar, is checked; the headline is checked, the question is not)
+    const live = (b: { k?: string; v?: string }) => (b.v === 'panel' || !!b.v?.startsWith('gauge:')) && (!b.k || b.k.split(',').every((k) => k.startsWith('live:'))) && !LIVE_OF_ANSWER.test(a.key);
+    const said = [...(f.texts ?? []).filter((b) => (b.a ?? 1) >= 0.5 && !b.deco && b.r !== 'guess' && b.r !== 'sources' && b.v !== 'axis' && !(/^(?:h|min)$/.test(a.unit) && b.v?.startsWith('gauge:')) && !live(b) && !(hook.includes(b.text.trim()) && /\?\s*$/.test(b.text))).map((b) => b.text), ...(f.card ?? '').split(' || ').map(cardBody)];
+    const hit = said.find((s) => holdsAnswer(s, a));
+    if (hit) { out.push({ check: 'spoiler', text: `"${hit}" at ${fmt(f.t)} s gives the answer ${a.option} away before the reveal (${fmt(d.revealT)} s)` }); break; }
+  }
+  return out;
+}
+/** The phase P2b checks of every video (see above). */
+export function checkTimelineP2b(tl: Timeline): TeleIssue[] {
+  const out: TeleIssue[] = [], dt = 1 / tl.fps, fs = tl.frames;
+  // M4: inside the curve panel, no label over another (the axis marks, the scale, the thresholds, the pins, "you are here")
+  const PANEL_V = /^(?:panel|axis|here|reveal|pin:)/;
+  for (const f of fs) {
+    const pb = (f.texts ?? []).find((b) => b.v === 'panelBox');
+    if (!pb) continue;
+    const ls = (f.texts ?? []).filter((b) => b !== pb && b.v && PANEL_V.test(b.v) && (b.a ?? 1) >= 0.5 && b.text.trim() && b.x0 >= pb.x0 - 2 && b.x1 <= pb.x1 + 2 && b.y0 >= pb.y0 - 2 && b.y1 <= pb.y1 + 2);
+    const ov = overlaps(ls.map((b) => ({ ...b, deco: false })));
+    if (ov.length) { out.push({ check: 'panel labels', text: `${ov[0]} at ${fmt(f.t)} s` }); break; }
+  }
+  // M8: the spoken caption never over the panel or a word block, and every number it says is on screen with it
+  for (const f of fs) {
+    if (!f.said) continue;
+    const s = f.said, boxes = (f.texts ?? []).filter((b) => (b.a ?? 1) >= 0.5 && (b.v === 'panelBox' || (!b.deco && b.text.trim())));
+    const over = boxes.find((b) => Math.min(b.x1, s.x1) - Math.max(b.x0, s.x0) > 3 && Math.min(b.y1, s.y1) - Math.max(b.y0, s.y0) > 3);
+    if (over) { out.push({ check: 'caption', text: `"${s.text}" at ${fmt(f.t)} s over ${over.v === 'panelBox' ? 'the curve panel' : `"${over.text}"`}` }); break; }
+  }
+  for (const f of fs) {
+    if (!f.said || !f.texts) continue;
+    const shown = `${(f.texts ?? []).filter((b) => (b.a ?? 1) >= 0.5).map((b) => b.text).join(' ')} ${f.card ?? ''}`.replace(/\s+/g, ' ');
+    const nums = (x: string) => (x.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.'));
+    const miss = nums(f.said.text).filter((n) => !nums(shown).includes(n));
+    if (miss.length) { out.push({ check: 'said = shown', text: `"${f.said.text}" at ${fmt(f.t)} s says ${miss.join(', ')}, not on screen then ("${f.card ?? ''}")` }); break; }
+  }
+  // M9: one driving wording, DRIVE_WARN, and at most one driving card
+  const driveTexts = new Set<string>(), driveCards = new Set<string>();
+  for (const f of fs) {
+    for (const c of (f.card ?? '').split(' || ').map(cardBody)) if (DRIVE_ANY.test(c)) { driveCards.add(c.trim()); if (c.trim() !== DRIVE_WARN) driveTexts.add(c.trim()); }
+    // (a card's line of it, wrapped, is the same line: "Never safe to drive" / "after drinking.")
+    for (const b of f.texts ?? []) if ((b.a ?? 1) >= 0.5 && DRIVE_ANY.test(b.text) && !DRIVE_WARN.includes(b.text.trim())) driveTexts.add(b.text.trim());
+    if (f.said && DRIVE_ANY.test(f.said.text)) driveTexts.add(`said: ${f.said.text}`);
+  }
+  if (driveTexts.size) out.push({ check: 'driving', text: `driving words other than "${DRIVE_WARN}": ${[...driveTexts].slice(0, 3).join(' / ')}` });
+  if (driveCards.size > 1) out.push({ check: 'driving', text: `${driveCards.size} driving cards: ${[...driveCards].join(' / ')}` });
+  // M5: the sources line names real sources, never the app itself
+  const src = fs.filter((f) => f.phase === 'outro').flatMap((f) => (f.texts ?? []).filter((b) => b.r === 'sources').map((b) => b.text)).find(Boolean);
+  if (src && /Inside 24h/i.test(src.replace(/^Sources:\s*/, '').split(' · ').filter((x) => !/\//.test(x)).join(' · '))) out.push({ check: 'sources', text: `"${src}" cites the app itself` });
+  // B1: the end frame's Sleep word never contradicts what the video shows (caffeine or alcohol at bedtime)
+  const endF = fs.filter((f) => f.phase === 'outro' && f.end >= 0.98 && f.texts);
+  const endTexts = endF.flatMap((f) => f.texts!.map((b) => b.text.trim()));
+  const all = fs.flatMap((f) => [f.card ?? '', ...(f.texts ?? []).map((b) => b.text)]).join(' ');
+  const cafBed = [...all.matchAll(/(\d+) mg of caffeine (?:still in you|left)/gi)].map((m) => Number(m[1]));
+  if (endTexts.includes('No effect expected') && (cafBed.some((v) => v >= 5) || /alcohol still in your blood/i.test(all))) out.push({ check: 'sleep axis', text: `"Sleep · No effect expected" with ${cafBed.length ? `${Math.max(...cafBed)} mg of caffeine left` : 'alcohol still in the blood'} at bedtime in the same video` });
+  // M11: the end frame on screen long enough for its words (0.3 s a word + 0.5 s)
+  if (endF.length) {
+    let run = 0, best = 0; for (const f of fs) { if (f.end >= 0.98) { run += dt; best = Math.max(best, run); } else run = 0; }
+    // (the end frame's own words: the headline and the brand above it were read all along)
+    const ew = [...new Set(endF.flatMap((f) => f.texts!.filter((b) => !b.deco && (b.a ?? 1) >= 0.5 && (b.v === 'end' || b.v === 'reveal' || !!b.v?.startsWith('cheat:') || !endF.some((g) => g.texts!.some((x) => x.v === 'end')))).map((b) => b.text.trim())))].reduce((x, s) => x + wordsIn(s), 0);
+    if (best + 1e-6 < READ_FLOOR(ew)) out.push({ check: 'end frame', text: `${ew} words fully on screen ${best.toFixed(2)} s (at least ${READ_FLOOR(ew).toFixed(1)} s: 0.3 s a word + 0.5 s)` });
+  }
   return out;
 }

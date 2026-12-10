@@ -39,22 +39,26 @@ const pad = (s: string, n: number) => (s.length >= n ? s.slice(0, n) : s + ' '.r
 /** The report as text: a summary per kind × cut, then one line per video. */
 export function densityText(rows: DensityRow[], title: string): string {
   const out: string[] = [title, ''];
-  out.push(`Thresholds (video-telemetry SPINE): facts/10 s >= ${SPINE.FACTS_PER_10S} (median >= ${SPINE.FACTS_MEDIAN}), item-specific number on screen >= ${pc(SPINE.ITEM_SHARE)} of the story, generic card time <= ${pc(SPINE.GENERIC_MAX)}, question by ${SPINE.QUESTION_BY_S} s, >= ${SPINE.ACTIONS_MIN} action, each number in <= ${SPINE.PER_NUMBER_MAX} visuals, something new every <= ${SPINE.EVENT_GAP_S} s.`);
+  // (phase P2b, critique 2026-12-06 M11: facts/10 s is the HONEST count, video-telemetry honestFacts: the distinct things a
+  // viewer learns in the story before the end frame, per 10 s of it; 'inflated' is the P2 count, every live reading a fact)
+  out.push('facts/10s: HONEST (phase P2b: distinct things a viewer learns in the story before the end frame, per 10 s of it); inflated: the P2 count (every live gauge reading a fact, over the whole video), shown only to compare.');
+  out.push(`Thresholds (video-telemetry SPINE): honest facts/10 s >= ${SPINE.FACTS_PER_10S} (median >= ${SPINE.FACTS_MEDIAN}), item-specific number on screen >= ${pc(SPINE.ITEM_SHARE)} of the story, generic card time <= ${pc(SPINE.GENERIC_MAX)}, question by ${SPINE.QUESTION_BY_S} s, >= ${SPINE.ACTIONS_MIN} action, each number in <= ${SPINE.PER_NUMBER_MAX} visuals, something new every <= ${SPINE.EVENT_GAP_S} s.`);
   out.push('');
-  out.push('SUMMARY  kind    cut     n    facts/10s med (min)   item-share med (min)   generic med (max)   question<=1s   action>=1   all v5 checks pass');
+  out.push('SUMMARY  kind    cut     n    facts/10s med (min)   inflated med   item-share med (min)   generic med (max)   question<=1s   action>=1   all v5 checks pass');
   for (const kind of ['single', 'compare'] as const) for (const cut of AUDIT_CUTS) {
     const rs = rows.filter((r) => r.kind === kind && r.cut === cut);
     if (!rs.length) continue;
     const fp = rs.map((r) => r.d.factsPer10), is = rs.map((r) => r.d.itemShare), gs = rs.map((r) => r.d.genericShare);
     const q = rs.filter((r) => r.d.questionT <= SPINE.QUESTION_BY_S + 1e-6).length, a = rs.filter((r) => r.d.actions >= SPINE.ACTIONS_MIN).length, ok = rs.filter((r) => !r.issues.length).length;
-    out.push(`SUMMARY  ${pad(kind, 7)} ${pad(cut, 7)} ${pad(String(rs.length), 4)} ${pad(`${f2(med(fp))} (${f2(Math.min(...fp))})`, 21)} ${pad(`${pc(med(is))} (${pc(Math.min(...is))})`, 22)} ${pad(`${pc(med(gs))} (${pc(Math.max(...gs))})`, 19)} ${pad(`${q}/${rs.length}`, 14)} ${pad(`${a}/${rs.length}`, 11)} ${ok}/${rs.length}`);
+    out.push(`SUMMARY  ${pad(kind, 7)} ${pad(cut, 7)} ${pad(String(rs.length), 4)} ${pad(`${f2(med(fp))} (${f2(Math.min(...fp))})`, 21)} ${pad(f2(med(rs.map((r) => r.d.inflatedPer10))), 14)} ${pad(`${pc(med(is))} (${pc(Math.min(...is))})`, 22)} ${pad(`${pc(med(gs))} (${pc(Math.max(...gs))})`, 19)} ${pad(`${q}/${rs.length}`, 14)} ${pad(`${a}/${rs.length}`, 11)} ${ok}/${rs.length}`);
   }
   const all = rows.map((r) => r.d.factsPer10);
-  out.push('', `All videos: ${rows.length}; facts/10 s median ${f2(med(all))}, min ${f2(Math.min(...all))}; failing v5 checks (count): ${Object.entries(rows.flatMap((r) => r.issues).reduce<Record<string, number>>((m, k) => ((m[k] = (m[k] ?? 0) + 1), m), {})).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`);
-  out.push('', 'VIDEO  kind    cut     s      facts/10s  numbers  visuals  item-share  generic  question-s  actions  reveal-s  end-s  failing checks  id');
+  const below = (k: 'single' | 'compare', x: number) => rows.filter((r) => r.kind === k && r.d.factsPer10 < x).length;
+  out.push('', `All videos: ${rows.length}; honest facts/10 s median ${f2(med(all))} (singles ${f2(med(rows.filter((r) => r.kind === 'single').map((r) => r.d.factsPer10)))}, comparisons ${f2(med(rows.filter((r) => r.kind === 'compare').map((r) => r.d.factsPer10)))}), min ${f2(Math.min(...all))}; under 3.0: ${below('single', 3)} singles, ${below('compare', 3)} comparisons; inflated (P2) median ${f2(med(rows.map((r) => r.d.inflatedPer10)))}; failing v5 checks (count): ${Object.entries(rows.flatMap((r) => r.issues).reduce<Record<string, number>>((m, k) => ((m[k] = (m[k] ?? 0) + 1), m), {})).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`);
+  out.push('', 'VIDEO  kind    cut     s      facts/10s  inflated  numbers  visuals  item-share  generic  question-s  actions  reveal-s  end-s  failing checks  id');
   for (const r of rows) {
     const d = r.d;
-    out.push(`VIDEO  ${pad(r.kind, 7)} ${pad(r.cut, 7)} ${pad(d.seconds.toFixed(1), 6)} ${pad(f2(d.factsPer10), 10)} ${pad(String(d.keys.length), 8)} ${pad(String(d.visuals), 8)} ${pad(pc(d.itemShare), 11)} ${pad(pc(d.genericShare), 8)} ${pad(Number.isFinite(d.questionT) ? d.questionT.toFixed(1) : '—', 11)} ${pad(String(d.actions), 8)} ${pad(Number.isFinite(d.revealT) ? d.revealT.toFixed(1) : '—', 9)} ${pad(d.endS.toFixed(1), 6)} ${pad(r.issues.length ? [...new Set(r.issues)].join(',') : '-', 15)} ${r.id}`);
+    out.push(`VIDEO  ${pad(r.kind, 7)} ${pad(r.cut, 7)} ${pad(d.seconds.toFixed(1), 6)} ${pad(f2(d.factsPer10), 10)} ${pad(f2(d.inflatedPer10), 9)} ${pad(String(d.keys.length), 8)} ${pad(String(d.visuals), 8)} ${pad(pc(d.itemShare), 11)} ${pad(pc(d.genericShare), 8)} ${pad(Number.isFinite(d.questionT) ? d.questionT.toFixed(1) : '—', 11)} ${pad(String(d.actions), 8)} ${pad(Number.isFinite(d.revealT) ? d.revealT.toFixed(1) : '—', 9)} ${pad(d.endS.toFixed(1), 6)} ${pad(r.issues.length ? [...new Set(r.issues)].join(',') : '-', 15)} ${r.id}`);
   }
   return out.join('\n');
 }

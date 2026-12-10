@@ -188,7 +188,8 @@ export function placeCaption(widths: number[], boxes: Box[], focus: Pt[], W: num
     const y = Math.round(f * H - h / 2);
     if (y < S.top || y + h > S.bottom || x < S.left || x + w > S.right) continue;
     if (y + h > S.lowFrom && x + w > S.rightLow) continue;
-    if (boxes.some((b) => !b.deco && b.x0 < x + w + BOX_MARGIN && b.x1 > x - BOX_MARGIN && b.y0 < y + h + BOX_MARGIN && b.y1 > y - BOX_MARGIN)) continue;
+    // (phase P2b, critique M8: the curve panel, logged as a block of no words, is kept clear too)
+    if (boxes.some((b) => (!b.deco || (b as { v?: string }).v === 'panelBox') && b.x0 < x + w + BOX_MARGIN && b.x1 > x - BOX_MARGIN && b.y0 < y + h + BOX_MARGIN && b.y1 > y - BOX_MARGIN)) continue;
     if (focus.some((p) => { const r = p.r ?? FOCUS_R; return p.x > x - r && p.x < x + w + r && p.y > y - r && p.y < y + h + r; })) continue;
     return { x, y, w, h, f };
   }

@@ -7,7 +7,8 @@ import { sweep } from '../sweep.testutil';
 import { quickAnswers } from '../Answers';
 import { derivedFacts, factInOf, FACT_SHORT, FACT_WORDINGS, WALK_FACT } from '../video-facts';
 import { BANNED as CAPTION_BANNED } from '../video-caption';
-import { BANNED, complianceHits, LEXICON, passesCompliance } from './compliance';
+import { BANNED, complianceHits, driveIssues, LEXICON, passesCompliance, videoComplianceHits, VIDEO_DRIVE_WARN } from './compliance';
+import { DRIVE_WARN } from '../video-body';
 import { storyOf, stripOf, stripText } from './foodStory';
 import { BodyScoreMethod } from './BodyScoreMethod';
 import { RUBRIC } from './axes';
@@ -42,6 +43,20 @@ describe('phase P1: the compliance lexicon itself', () => {
   it('the caption list is the shared one (moved, re-exported) and every entry has a reason', () => {
     expect(CAPTION_BANNED).toBe(BANNED);
     for (const e of LEXICON) expect(e.why.length).toBeGreaterThan(3);
+  });
+});
+
+describe('phase P2b: the video lexicon, one driving warning wording (critique 2026-12-06, M9)', () => {
+  const FAIL = ['We can’t tell when you’re safe to drive.', "We can't tell when you're safe to drive.", 'Don’t drive.', 'Alcohol-free 9+ h. Don’t drive.', 'Never drive after drinking.',
+    'Wait until you are safe.', 'No driving tonight.'];
+  const PASS = [VIDEO_DRIVE_WARN, 'Never safe to drive', 'BAC 0.01–0.03 % · US limit 0.08 % · EU 0.05 % · Never safe to drive after drinking.', 'Caffeine masks drowsiness, not impairment.', 'Gone after about 3 h in a typical body.'];
+  for (const s of FAIL) it(`flags in a video: ${s}`, () => expect(videoComplianceHits(s).length).toBeGreaterThan(0));
+  for (const s of PASS) it(`passes in a video: ${s}`, () => expect(videoComplianceHits(s).map((e) => e.id)).toEqual([]));
+  it('the warning is the video’s own line, and a video has at most one driving wording', () => {
+    expect(VIDEO_DRIVE_WARN).toBe(DRIVE_WARN);
+    expect(driveIssues([DRIVE_WARN, 'Never safe to drive', 'after drinking.', `BAC 0.02 % · ${DRIVE_WARN}`])).toEqual([]);
+    expect(driveIssues([DRIVE_WARN, 'Don’t drive.']).length).toBeGreaterThan(0);
+    expect(driveIssues(['Don’t drive.', 'Don’t drive.']).length).toBeGreaterThan(0);
   });
 });
 

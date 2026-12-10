@@ -9,6 +9,7 @@ import { alcoholClock } from '../../science/alcoholClock';
 import { tipSource } from '../../content/tips';
 import { minSaid, plainItem, storyOf, stripOf, sugarTimes } from './foodStory';
 import { FULLNESS, RUBRIC } from './axes';
+import { GUESS_RATIO } from './surprise';
 import { AXIS_KEYS, type FoodStory } from './types';
 import type { Part } from '../food/parse';
 
@@ -132,8 +133,10 @@ describe('phase P1: the Food Story contract (every item × variant, several bodi
     for (const c of cases) {
       const s = storyOfCase(c), N = s.numbers, a = s.axes.fullness;
       if (a.tier === null) { expect(N.kcal.value < 20 || !N.energyDensity, c.id).toBe(true); continue; }
-      const d = FULLNESS.density.find((x) => N.energyDensity.value < x.below)!.pts, p = FULLNESS.protein.find((x) => N.proteinPer100kcal.value >= x.atLeast)?.pts ?? 0, f = FULLNESS.fiber.find((x) => N.fiberPer100kcal.value >= x.atLeast)?.pts ?? 0;
-      const pts = d + p + f + (/· a drink\.$/.test(a.why) ? FULLNESS.liquid.pts : 0);
+      // (phase P2b, critique M6: a drink gets no energy-density points, only protein, fiber and the liquid point)
+      const drink = /^A drink:/.test(a.why);
+      const d = drink ? 0 : FULLNESS.density.find((x) => N.energyDensity.value < x.below)!.pts, p = FULLNESS.protein.find((x) => N.proteinPer100kcal.value >= x.atLeast)?.pts ?? 0, f = FULLNESS.fiber.find((x) => N.fiberPer100kcal.value >= x.atLeast)?.pts ?? 0;
+      const pts = d + p + f + (drink ? FULLNESS.liquid.pts : 0);
       expect(a.tier, c.id).toBe(FULLNESS.tiers.find((t) => pts <= t.maxPts)!.tier);
     }
   });
@@ -151,8 +154,11 @@ describe('phase P1: the Food Story contract (every item × variant, several bodi
     for (const c of cases) for (const u of storyOfCase(c).surprises) {
       const v = u.options.map((o) => Number(/[\d.]+/.exec(o)?.[0]));
       if (!(v[0] < v[1] && v[1] < v[2])) bad.push(`${c.id}: ${u.options.join(' / ')}`);
-      if (v.some((x, i) => i && x < 1.15 * v[i - 1])) bad.push(`${c.id}: options too close ${u.options.join(' / ')}`);
-      if (!u.question.startsWith('Guess: ')) bad.push(`${c.id}: ${u.question}`);
+      // (phase P2b, critique M2: at least GUESS_RATIO apart, was 15 %)
+      if (v.some((x, i) => i && x < GUESS_RATIO * v[i - 1] - 1e-9)) bad.push(`${c.id}: options too close ${u.options.join(' / ')}`);
+      // (M3: a question about bedtime says when it was had, "Had at 4:20 PM: …")
+      if (!u.question.startsWith('Guess: ') && !(u.numberKey === 'caffeineAtBedMg' && /^Had at \d{1,2}(?::\d\d)? [AP]M: .*\d{1,2}(?::\d\d)? [AP]M\?$/.test(u.question))) bad.push(`${c.id}: ${u.question}`);
+      if (u.numberKey === 'caffeineAtBedMg' && v.some((x) => x >= storyOfCase(c).numbers.caffeineMg.value)) bad.push(`${c.id}: an option over the cup's own caffeine ${u.options.join(' / ')}`);
     }
     expect(bad).toEqual([]);
   });

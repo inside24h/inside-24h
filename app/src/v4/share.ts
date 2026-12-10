@@ -5,7 +5,7 @@
 // 2026-10-22 video polish: timing comes from video-plan.ts (reading-speed rule, 62-75 s long cut, ≤ 30 s short cut),
 // every word stays inside the platform safe zone (SAFE below), our own soundtrack (video-audio.ts), brand fonts,
 // a hook frame as the first frame (= thumbnail) and an end card that loops back to it.
-import { teleFrame, teleOn } from './video-telemetry';
+import { holdsAnswer, teleFrame, teleOn, teleSaid } from './video-telemetry';
 import { FPS, INTRO_S, OUTRO_S, type Plan, type VFrame } from './video-plan';
 import { captionTrack, pageAt, placeCaption, duplicateOnScreen, punchTimes, CAP_FS, CAP_LH, CAP_PAD, PIN_R, type CapLine, type CapPage, type Pt } from './video-captions';
 import { aacConfig, encodeSoundtrack, lastVoiceMix, playSoundtrack, renderSoundtrack2, SAMPLE_RATE, type SoundMode } from './video-audio';
@@ -15,6 +15,7 @@ import { CARD_DELAY_S } from './video-narration';
 import { bodyMotion, drawBloodFlow, drawBreath, drawBubbles, drawGlowPulse, drawNight, drawOrganHit, drawRewindLines, drawShockwave, drawSparks, drawSpeedLines, drawSplash, drawSunrise, drawVignette, since, speedAlpha, surgeLevel, vignetteAlpha } from './video-fx';
 import { CMP_OUTRO_EXTRA_S, readChars, REWIND_S, TEASER_S } from './video-plan';
 import { GUESS_CORNER_S, GUESS_FROM_S } from './video-segments';
+import { uFromMinutes } from '../time';
 import { CANCELLED, glRenderer, perfAdd, perfAwait, perfLog, perfNow, perfReset, perfTime } from './video-perf';
 
 /** ALL wording of the end cards and calls to action, in one place, so the owner can change it (2026-10-24). Honest:
@@ -221,7 +222,9 @@ function captioner(v: VoiceIn | null, W: number, H: number) {
     if (!pg) { draw(); hushed = []; return; }
     const boxes = logText(draw);
     hushed = [];
-    drawCaption(ctx, W, H, pg, i / FPS, boxes, frameFocus, st);
+    const at = drawCaption(ctx, W, H, pg, i / FPS, boxes, frameFocus, st);
+    // (phase P2b, critique M8: what is said, and where its caption went, is in the video's timeline too)
+    if (at && teleOn()) teleSaid(pg.lines.map((l) => l.join(' ')).join(' '), at);
   };
 }
 export interface CapState { prefer?: number }
@@ -1450,7 +1453,11 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
   // 2) gauges pinned to the organs: where the drink is (left), the number that matters (right)
   // (phase P2: the v5 spine: the main curve in the big panel, the guess, the reveal)
   const spv = plan?.spine, pr = panelRect(Lo);
-  const revealOn = !!spv?.guess && fr.phase !== 'intro' && t >= spv.revealT - 1e-6;
+  // (phase P2b, critique M1: the reveal is the answer's own moment, from revealT while its card is on screen, on the curve
+  // at that minute; before it, the guessed quantity's numbers wait: GUESS_CURVE)
+  const answered = !!spv?.guess && fr.phase !== 'intro' && t >= spv.revealT - 1e-6;
+  const revealOn = answered && fr.phase === 'main' && t < (spv!.revealEnd ?? Infinity) - 1e-6;
+  const guessCurve = spv?.guess && !answered ? GUESS_CURVE[spv.guess.key] : undefined;
   const guessBig = !!spv?.guess && fr.phase === 'intro' && t >= GUESS_FROM_S && t < GUESS_CORNER_S;
   // (no blood curve that is clear now: what is still in the gut, from the route model, video-segments gutCurve)
   const gutG: PinnedGauge | null = spv?.gut && !(main && main.curve) ? (() => { const cv = spv.gut!.curve, f = Math.max(0, Math.min(1, u)) * (cv.length - 1), i0 = Math.floor(f), v = lerp(cv[i0], cv[Math.min(cv.length - 1, i0 + 1)], f - i0);
@@ -1469,7 +1476,9 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
     // (phase P2: with the panel on, the main curve is in it, and so are a where-chip's BAC lines; no chip while the
     // guess's options fill the middle)
     const gs = (o.gauges ?? []).filter((g) => !numberConflict(capNow, [g.big]) && !(noun(g) && capNow.toLowerCase().includes(noun(g)!)))
-      .filter((g) => !spv || (!guessBig && !(inPanel && g === main) && !(inPanel && SHOWS_BAC.test(`${g.big} ${g.small}`)) && !(gutG && !g.curve && ['stomach', 'duodenum', 'jejunum', 'small_intestine'].includes(g.organ)))).slice(0, 2);
+      .filter((g) => !spv || (!guessBig && !(inPanel && g === main) && !(inPanel && SHOWS_BAC.test(`${g.big} ${g.small}`)) && !(gutG && !g.curve && ['stomach', 'duodenum', 'jejunum', 'small_intestine'].includes(g.organ))))
+      // (phase P2b, M1: no gauge says the guessed quantity before its reveal, "33 mg caffeine" next to "how much is left?")
+      .filter((g) => !guessCurve || !(guessCurve === 'caffeine' ? /caffeine/i : /blood sugar/i).test(`${g.big} ${g.small}`) || (!!g.warn && SHOWS_BAC.test(g.small))).slice(0, 2);
     gs.forEach((g, i) => {
       const h = gaugeHeight(ctx, g, reel, gw), right = gs.length === 1 ? !!g.curve : i === 1;
       const at = tf(g.at), pin = onFrame(at, W, top, bot) ? at! : null;
@@ -1485,21 +1494,24 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
         () => drawGauge(ctx, g, x, y, gw, reel, { bounce: pk < 0.35 ? Math.sin(Math.PI * pk / 0.35) : 0, flash, count: counting }));
       if (pk <= 1.4) drawStamp2(ctx, 'PEAK', x + (right ? gw - 10 : 10), y + h + 8, LIGHT[g.level], right, Math.min(1, (1.4 - pk) / 0.25));
     });
-    if (spv && panelG && !revealOn && !guessBig) {
+    if (spv && panelG && !guessBig) {
       const flash = micro.cue?.data?.v === 2 && micro.age < 0.5 ? 1 - micro.age / 0.5 : 0;
       const kind = curveKind(panelG, panelG === gutG), grade = kind === 'glucose' || kind === 'tg' ? 'C' : 'B';
       // (the panel's title never the first words of the card on screen, or of the caption reading it: "Blood sugar dip"
       // over "Blood sugar dips about 17% below usual." reads twice; video-captions "the card and its caption at once")
       const echo = !!capNow && capNow.toLowerCase().startsWith(panelG.big.toLowerCase());
-      drawCurvePanel(ctx, echo ? { ...panelG, big: `${panelG.big} now` } : panelG, pr, reel, spv.body, grade, !!panelG.warn && bacFull, flash, spv.pins.filter((p) => p.curve === kind));
+      const rt = revealOn ? t - spv.revealT : 0;
+      const pg: PanelGuess = revealOn ? { answer: { letter: spv.guess!.letter, option: spv.guess!.options[spv.guess!.answer], key: spv.guess!.key, pop: rt < 0.35 ? Math.sin(Math.PI * rt / 0.35) : 0 } } : guessCurve === kind ? { hide: true } : {};
+      drawCurvePanel(ctx, echo ? { ...panelG, big: `${panelG.big} now` } : panelG, pr, reel, spv.body, grade, !!panelG.warn && bacFull, flash, spv.pins.filter((p) => p.curve === kind && (answered || !spv.answer || (!p.keys.includes(spv.answer.key) && !holdsAnswer(p.label, spv.answer)))), pg, spv.gut?.unit); // (phase P2b, M1: no pin says the answer before its reveal, "peak · 3.5 h")
       if (peak.age <= 1.4 && panelG === main) drawStamp2(ctx, 'PEAK', pr.x1 - 10, pr.y0 - 44, LIGHT[main.level], true, Math.min(1, (1.4 - peak.age) / 0.25));
     }
     if (spv?.guess && guessBig) drawGuessBig(ctx, Lo, spv.guess.options, Lo.topBot + (pr.y0 - Lo.topBot) * 0.42, smooth((t - GUESS_FROM_S) / 0.2) * (1 - smooth((t - (GUESS_CORNER_S - 0.2)) / 0.2)));
     ctx.restore();
   }
   // (phase P2: the guess waits in the top corner until the reveal; the reveal takes the panel's place)
-  if (spv?.guess && t >= GUESS_CORNER_S - 0.2 && !revealOn && fr.phase !== 'outro') { ctx.save(); ctx.globalAlpha = Math.min(E.top, smooth((t - (GUESS_CORNER_S - 0.2)) / 0.2)); drawGuessCorner(ctx, Lo, spv.guess.options, 1); ctx.restore(); }
-  if (spv?.guess && revealOn && E.main > 0.001) { const rt = t - spv.revealT; ctx.save(); ctx.globalAlpha = E.main; drawReveal(ctx, pr, reel, spv.guess, smooth(rt / 0.25), rt < 0.35 ? Math.sin(Math.PI * rt / 0.35) : 0); ctx.restore(); }
+  if (spv?.guess && t >= GUESS_CORNER_S - 0.2 && !answered && fr.phase !== 'outro') { ctx.save(); ctx.globalAlpha = Math.min(E.top, smooth((t - (GUESS_CORNER_S - 0.2)) / 0.2)); drawGuessCorner(ctx, Lo, spv.guess.options, 1); ctx.restore(); }
+  // (a video with no curve panel shows the answer in the panel's place; its claim is the reveal's card below)
+  if (spv?.guess && revealOn && !(spv && (main && main.curve ? main : gutG)) && E.main > 0.001) { const rt = t - spv.revealT; ctx.save(); ctx.globalAlpha = E.main; drawReveal(ctx, pr, reel, spv.guess, smooth(rt / 0.25), rt < 0.35 ? Math.sin(Math.PI * rt / 0.35) : 0); ctx.restore(); }
   // 3) top: brand, hook, clock (it runs backwards in the rewind)
   if (E.top > 0.001) { ctx.save(); ctx.globalAlpha = E.top; topBand(ctx, Lo, fr.phase === 'intro' ? 'INSIDE 24H · WATCH THE NEXT 24 HOURS' : 'INSIDE 24H', o.handle, fr.m, u, fr.rate ?? 0, !!o.solid, fr.beat === 'rewind', fr.phase === 'intro' ? t - TEASER_S - REWIND_S : 9); ctx.restore(); }
   // 4) bottom: the moment's title and its short card; in a glide, the NEXT chip
@@ -1725,12 +1737,29 @@ export function bacRow(small: string): string[] {
  *  limits row is its second line, and in `full` mode (the cold open and the peak) every line of the legal block. */
 /** The curve a gauge draws, for the spine's pins (video-segments PinCurve). */
 export const curveKind = (g: Pick<Gauge, 'big' | 'warn'>, gut = false): 'bac' | 'glucose' | 'caffeine' | 'tg' | 'gut' => (gut ? 'gut' : g.warn ? 'bac' : /blood sugar/i.test(g.big) ? 'glucose' : /caffeine/i.test(g.big) ? 'caffeine' : 'tg');
-function drawCurvePanel(ctx: CanvasRenderingContext2D, g: PinnedGauge, r: { x0: number; y0: number; x1: number; y1: number }, reel: boolean, body: string, grade: string, full: boolean, flash = 0, pins: readonly { u: number; label: string; keys: string[] }[] = []) {
+/** Phase P2b (critique 2026-12-06, M1): the panel while a guess is open or being answered: `hide` takes the guessed
+ *  quantity's numbers out of the panel's words until the reveal (the cola's "+18–42 % over usual" at 6 s gave its answer
+ *  away), `answer` puts the answer in the panel's title row, on the curve at its own moment ("A · 33 mg"), with the
+ *  "you are here" dot on it. */
+export interface PanelGuess { hide?: boolean; answer?: { letter: string; option: string; key: string; pop: number } }
+/** Phase P2b (M4): the hour marks on the panel's time axis (the axis is the video's day axis: early hours get more room,
+ *  so every mark is labelled). */
+export const PANEL_HOURS = [1, 3, 6, 12, 24] as const;
+/** Phase P2b (M1): the curve whose live reading would say a guess's answer before its reveal. */
+export const GUESS_CURVE: Record<string, 'caffeine' | 'glucose'> = { caffeineAtBedMg: 'caffeine', caffeineMg: 'caffeine', sugarPct: 'glucose' };
+/** A round step for the panel's value scale: 1, 2 or 5 × 10^n, at most `x`. */
+const niceTick = (x: number) => { if (!(x > 0)) return 0; const p = 10 ** Math.floor(Math.log10(x)), m = x / p; return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p; };
+function drawCurvePanel(ctx: CanvasRenderingContext2D, g: PinnedGauge, r: { x0: number; y0: number; x1: number; y1: number }, reel: boolean, body: string, grade: string, full: boolean, flash = 0, pins: readonly { u: number; label: string; keys: string[] }[] = [], gq: PanelGuess = {}, gutUnit = 'g') {
   const { x0, y0, x1, y1 } = r, w = x1 - x0, h = y1 - y0, pad = reel ? 20 : 16, col = LIGHT[g.level];
   const bac = !!g.warn && SHOWS_BAC.test(g.small);
+  // (phase P2b, M1: the guessed quantity's own numbers wait for the reveal; never the blood alcohol's, the legal row)
+  if (gq.hide && !bac) g = { ...g, big: g.big.replace(/[+\-–]?\d+(?:[.,]\d+)?(?:\s*[–-]\s*\d+(?:[.,]\d+)?)?\s*(?:mg|%|mmol\/L|mg\/dL|ml|g)?\s*/g, '').replace(/^\w/, (c) => c.toUpperCase()).trim() || 'Watch the curve',
+    small: /caffeine/i.test(g.big) ? 'The answer is on this curve' : /blood sugar/i.test(g.big) ? 'The answer comes at its peak' : g.small.replace(/[+\-–]?\d+(?:[.,]\d+)?(?:\s*[–-]\s*\d+(?:[.,]\d+)?)?\s*(?:mg|%|mmol\/L|mg\/dL|ml|g)?/g, '').replace(/\s+/g, ' ').replace(/^[\s·]+|[\s·]+$/g, '') || 'The answer is on this curve' };
   ctx.save();
   ctx.fillStyle = GLASS; roundRect(ctx, x0, y0, w, h, 22); ctx.fill();
-  ctx.strokeStyle = col; ctx.lineWidth = 3 + 3 * flash; ctx.stroke();
+  ctx.strokeStyle = gq.answer ? '#ffc83d' : col; ctx.lineWidth = gq.answer ? 4 : 3 + 3 * flash; ctx.stroke();
+  // (phase P2b, M8: the panel is a place the spoken caption keeps out of, as a block of no words)
+  logBox({ x0, y0, x1, y1, text: '', deco: true, v: 'panelBox' });
   ctx.textAlign = 'left';
   // title (what the curve is) and the body it is estimated for, with its grade
   const tFs = reel ? 32 : 28, sFs = reel ? 21 : 19, ty = y0 + pad + tFs * 0.82;
@@ -1738,7 +1767,12 @@ function drawCurvePanel(ctx: CanvasRenderingContext2D, g: PinnedGauge, r: { x0: 
   const est = `Estimate for ${body}`, estW = ctx.measureText(est).width, pillW = sFs * 1.9;
   ctx.font = `700 ${tFs}px ${SANS}`; ctx.fillStyle = col;
   const liveTag = { k: /\d/.test(g.big) ? 'live:curve' : undefined, v: 'panel' };
-  withTag(liveTag, () => text(ctx, fit(ctx, g.big, w - 2 * pad - estW - pillW - 24), x0 + pad, ty));
+  if (gq.answer) {
+    // (the answer, big, in the title row: the letter and the number, on the curve at its moment)
+    const sc = 1 + 0.08 * gq.answer.pop, aFs = Math.round((reel ? 38 : 33) * sc);
+    ctx.font = `800 ${aFs}px ${SANS}`; ctx.fillStyle = '#ffc83d';
+    withTag({ k: gq.answer.key, v: 'reveal', r: 'reveal' }, () => text(ctx, fit(ctx, `${gq.answer!.letter} · ${gq.answer!.option}`, w - 2 * pad - estW - pillW - 24), x0 + pad, ty + 2));
+  } else withTag(liveTag, () => text(ctx, fit(ctx, g.big, w - 2 * pad - estW - pillW - 24), x0 + pad, ty));
   ctx.font = `600 ${sFs}px ${SANS}`; ctx.fillStyle = '#9fb0c4'; ctx.textAlign = 'right';
   text(ctx, est, x1 - pad - pillW, ty - 3);
   ctx.textAlign = 'left'; gradePill(ctx, grade, x1 - pad - pillW + 8, ty - 3, sFs);
@@ -1760,13 +1794,35 @@ function drawCurvePanel(ctx: CanvasRenderingContext2D, g: PinnedGauge, r: { x0: 
     withTag({ r: 'bacRow' }, () => text(ctx, shrink(ctx, b, w - 2 * pad, 18), x0 + pad, ry));
   } else withTag({ k: /\d/.test(g.small) ? 'live:curve' : undefined, v: 'panel' }, () => text(ctx, shrink(ctx, g.small, w - 2 * pad, 18), x0 + pad, ry));
   // the chart
+  // (phase P2b, critique M4: a value scale with its unit on the left, labelled hour marks on the time axis, every label on
+  // a plate of its own and placed clear of the others, and the dot says "you are here")
   const cv = g.curve ?? [];
-  const cy0 = ry + 18, cy1 = y1 - pad - (reel ? 26 : 22), cx0 = x0 + pad, cx1 = x1 - pad - (reel ? 96 : 84);
+  const axFs = reel ? 19 : 17, scaleW = reel ? 74 : 64;
+  const cy0 = ry + 18, cy1 = y1 - pad - (reel ? 30 : 26), cx0 = x0 + pad + scaleW, cx1 = x1 - pad - (reel ? 96 : 84);
+  const kind = curveKind(g, !g.warn && !/blood sugar|caffeine|blood fat/i.test(g.big) && /gut|of it now/i.test(`${g.big} ${g.small}`));
   if (cv.length > 1 && cy1 - cy0 > 30) {
     const sugar = /blood sugar/i.test(g.big), lo0 = bac ? 0.4 : 0.4, hi0 = bac ? 0.5 : 0.4;
     const thr: { v: number; label: string }[] = bac ? [{ v: 0.5, label: 'EU 0.05 %' }, { v: 0.8, label: 'US 0.08 %' }] : sugar ? [{ v: 0, label: 'your usual' }] : [];
     const top = Math.max(1e-6, ...cv.map((v) => v * (1 + hi0)), ...thr.map((x) => x.v * 1.08)), bot = Math.min(0, ...cv.map((v) => (v < 0 ? v * (1 + lo0) : v * (1 - lo0))));
     const X = (i: number) => cx0 + (i / (cv.length - 1)) * (cx1 - cx0), Y = (v: number) => cy1 - ((v - bot) / (top - bot || 1)) * (cy1 - cy0);
+    const placed: Rect[] = [];
+    const clear = (b: Rect) => !placed.some((p) => Math.min(p.x1, b.x1) - Math.max(p.x0, b.x0) > -4 && Math.min(p.y1, b.y1) - Math.max(p.y0, b.y0) > -4);
+    /** a label on its own dark plate (the curve never runs through its words), tagged for the timeline */
+    const plated = (s: string, x: number, y: number, fs: number, color: string, tag: { k?: string; v?: string; r?: string }) => {
+      const tw = ctx.measureText(s).width;
+      ctx.save(); ctx.fillStyle = 'rgba(6,12,20,.88)'; roundRect(ctx, x - 5, y - fs * 0.86 - 3, tw + 10, fs * 1.12 + 6, 6); ctx.fill(); ctx.restore();
+      ctx.fillStyle = color; withTag(tag, () => text(ctx, s, x, y));
+      placed.push({ x0: x - 5, y0: y - fs * 0.86 - 3, x1: x + tw + 5, y1: y + fs * 0.26 + 3 });
+    };
+    // the value scale: 0 and one round step, with the unit
+    ctx.font = `600 ${axFs}px ${SANS}`;
+    const step = niceTick(top * 0.9), unitOf = (v: number) => (kind === 'caffeine' ? `${v} mg` : kind === 'bac' ? `${(v / 10).toFixed(2)} %` : kind === 'glucose' ? `+${Math.round((100 * v) / 5)} %` : kind === 'tg' ? `${v} mmol/L` : `${v} ${gutUnit}`);
+    const scaleAt = (v: number, s: string) => { const yy = Y(v); ctx.save(); ctx.strokeStyle = 'rgba(220,235,250,.14)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx0, yy); ctx.lineTo(cx1, yy); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = '#9fb0c4'; ctx.textAlign = 'right'; withTag({ v: 'axis' }, () => text(ctx, s, cx0 - 8, yy + axFs * 0.36)); ctx.textAlign = 'left';
+      const tw = ctx.measureText(s).width; placed.push({ x0: cx0 - 8 - tw, y0: yy - axFs * 0.6, x1: cx0 - 8, y1: yy + axFs * 0.5 }); };
+    if (bot < -1e-6) scaleAt(0, kind === 'glucose' ? 'usual' : '0');
+    else scaleAt(0, '0');
+    if (kind !== 'bac' && step > 0 && Y(step) > cy0 - 2 && Y(0) - Y(step) > axFs * 1.4) scaleAt(step, unitOf(Math.round(step * 100) / 100));
     // the range where people differ
     ctx.beginPath(); cv.forEach((v, i) => { const yy = Y(v >= 0 ? v * (1 + hi0) : v * (1 - lo0)); if (i) ctx.lineTo(X(i), yy); else ctx.moveTo(X(i), yy); });
     for (let i = cv.length - 1; i >= 0; i--) { const v = cv[i]; ctx.lineTo(X(i), Y(v >= 0 ? v * (1 - lo0) : v * (1 + hi0))); }
@@ -1775,8 +1831,19 @@ function drawCurvePanel(ctx: CanvasRenderingContext2D, g: PinnedGauge, r: { x0: 
     ctx.save(); ctx.setLineDash?.([8, 6]); ctx.lineWidth = 2;
     for (const x of thr) { const yy = Y(x.v); ctx.strokeStyle = x.v > 0 ? 'rgba(255,138,138,.85)' : 'rgba(220,235,250,.5)'; ctx.beginPath(); ctx.moveTo(cx0, yy); ctx.lineTo(cx1, yy); ctx.stroke(); }
     ctx.restore();
-    ctx.font = `600 ${reel ? 19 : 17}px ${SANS}`; ctx.fillStyle = '#c9d6e4';
-    thr.forEach((x, i) => { const yy = Y(x.v), prev = i ? Y(thr[i - 1].v) : Infinity; text(ctx, x.label, cx1 + 8, Math.min(cy1, Math.max(cy0 + 14, Math.abs(yy - prev) < 20 ? yy - 10 : yy + 6)), true); });
+    ctx.font = `600 ${axFs}px ${SANS}`;
+    thr.forEach((x, i) => { const yy = Y(x.v), prev = i ? Y(thr[i - 1].v) : Infinity; const ly = Math.min(cy1, Math.max(cy0 + 14, Math.abs(yy - prev) < axFs + 8 ? yy - axFs - 4 : yy + 6)); plated(x.label, cx1 + 10, ly, axFs, '#c9d6e4', { v: 'axis' }); });
+    // the time axis: its hour marks, labelled (the day axis gives the first hours more room)
+    ctx.save(); ctx.strokeStyle = 'rgba(220,235,250,.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx0, cy1); ctx.lineTo(cx1, cy1); ctx.stroke(); ctx.restore();
+    ctx.font = `600 ${axFs}px ${SANS}`; ctx.fillStyle = '#8fa1b6';
+    let lastR = -Infinity;
+    for (const hr of [0, ...PANEL_HOURS]) {
+      const xx = cx0 + uFromMinutes(hr * 60) * (cx1 - cx0), s = hr ? `${hr} h` : '0', tw = ctx.measureText(s).width, lx = Math.min(cx1 - tw, Math.max(cx0, xx - tw / 2));
+      ctx.save(); ctx.strokeStyle = 'rgba(220,235,250,.3)'; ctx.beginPath(); ctx.moveTo(xx, cy1); ctx.lineTo(xx, cy1 + 6); ctx.stroke(); ctx.restore();
+      if (lx < lastR + 10) continue; // (a mark too close to the last one keeps its tick, not its words)
+      withTag({ v: 'axis' }, () => text(ctx, s, lx, cy1 + axFs + 6)); lastR = lx + tw;
+      placed.push({ x0: lx, y0: cy1 + 6, x1: lx + tw, y1: cy1 + axFs + 10 });
+    }
     // the curve: the day lived so far in colour, the rest dim, and the dot where we are
     ctx.beginPath(); cv.forEach((v, i) => { if (i) ctx.lineTo(X(i), Y(v)); else ctx.moveTo(X(i), Y(v)); });
     ctx.strokeStyle = 'rgba(220,235,250,.35)'; ctx.lineWidth = 3; ctx.stroke();
@@ -1784,24 +1851,30 @@ function drawCurvePanel(ctx: CanvasRenderingContext2D, g: PinnedGauge, r: { x0: 
     ctx.beginPath(); for (let i = 0; i <= i0; i++) { if (i) ctx.lineTo(X(i), Y(cv[i])); else ctx.moveTo(X(i), Y(cv[i])); }
     const nx = lerp(X(i0), X(i1), tt), ny = lerp(Y(cv[i0]), Y(cv[i1]), tt);
     ctx.lineTo(nx, ny); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(nx, ny, 9, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(nx, ny, 15, 0, Math.PI * 2); ctx.stroke();
-    // (the story's moments reached so far, pinned on the curve with their own number: "peak · 45 min")
+    ctx.fillStyle = gq.answer ? '#ffc83d' : '#ffffff'; ctx.beginPath(); ctx.arc(nx, ny, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = gq.answer ? '#ffc83d' : col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(nx, ny, 15, 0, Math.PI * 2); ctx.stroke();
+    placed.push({ x0: nx - 16, y0: ny - 16, x1: nx + 16, y1: ny + 16 });
+    // "you are here" (or, at the reveal, the answer itself), beside the dot, clear of every other label
+    const hfs = reel ? 20 : 18;
+    ctx.font = `700 ${hfs}px ${SANS}`;
+    const hereS = 'you are here', hw = ctx.measureText(hereS).width;
+    const hereAt = [[nx + 22, ny - 10], [nx - 22 - hw, ny - 10], [nx + 22, ny + 26], [nx - 22 - hw, ny + 26], [nx - hw / 2, ny - 26], [nx - hw / 2, ny + 40]]
+      .map(([x, y]) => [Math.max(cx0, Math.min(cx1 - hw, x)), Math.max(cy0 + hfs, Math.min(cy1 - 6, y))] as const)
+      .find(([x, y]) => clear({ x0: x - 5, y0: y - hfs * 0.86 - 3, x1: x + hw + 5, y1: y + hfs * 0.26 + 3 }));
+    if (hereAt) plated(hereS, hereAt[0], hereAt[1], hfs, gq.answer ? '#ffc83d' : '#ffffff', { v: 'here' });
+    // (the story's moments reached so far, pinned on the curve with their own number: "peak · 45 min"; a pin whose words
+    // find no clear place keeps its dot and leaves its words out, never one label over another or the curve through it)
     const pfs = reel ? 21 : 18;
     ctx.font = `700 ${pfs}px ${SANS}`;
-    let lastX = -Infinity, row = 0;
     for (const pn of pins.filter((q) => q.u <= (g.u ?? 0) + 1e-6)) {
       const fi = Math.max(0, Math.min(1, pn.u)) * (cv.length - 1), j0 = Math.floor(fi), j1 = Math.min(cv.length - 1, j0 + 1);
       const px = lerp(X(j0), X(j1), fi - j0), py = lerp(Y(cv[j0]), Y(cv[j1]), fi - j0);
       ctx.fillStyle = '#ffe28a'; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
       const lw = ctx.measureText(pn.label).width;
-      row = px - lastX < lw + 12 ? (row + 1) % 2 : 0; lastX = px;
-      const lx = Math.max(cx0, Math.min(cx1 - lw, px - lw / 2)), ly = row ? Math.min(cy1 - 4, py + 30) : Math.max(cy0 + pfs, py - 14);
-      ctx.fillStyle = '#ffe28a';
-      withTag({ k: pn.keys.join(','), v: `pin:${pn.label}` }, () => text(ctx, pn.label, lx, ly));
+      const spot = [py - 16, py - 44, py + 34, py + 62].map((y) => [Math.max(cx0, Math.min(cx1 - lw, px - lw / 2)), Math.max(cy0 + pfs, Math.min(cy1 - 6, y))] as const)
+        .find(([x, y]) => clear({ x0: x - 5, y0: y - pfs * 0.86 - 3, x1: x + lw + 5, y1: y + pfs * 0.26 + 3 }));
+      if (spot) plated(pn.label, spot[0], spot[1], pfs, '#ffe28a', { k: pn.keys.join(','), v: `pin:${pn.label}` });
     }
-    ctx.font = `600 ${reel ? 20 : 18}px ${SANS}`; ctx.fillStyle = '#7a899d';
-    text(ctx, '0 h', cx0, y1 - pad + 2, true); ctx.textAlign = 'right'; text(ctx, '24 h', cx1, y1 - pad + 2, true); ctx.textAlign = 'left';
   }
   ctx.restore();
 }
@@ -1844,15 +1917,10 @@ function drawReveal(ctx: CanvasRenderingContext2D, r: { x0: number; y0: number; 
   const sc = 1 + 0.08 * pop; ctx.translate((x0 + x1) / 2, (y0 + y1) / 2); ctx.scale(sc, sc); ctx.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
   ctx.fillStyle = 'rgba(6,12,20,.9)'; roundRect(ctx, x0, y0, w, h, 22); ctx.fill();
   ctx.strokeStyle = '#ffc83d'; ctx.lineWidth = 4; ctx.stroke();
-  const kFs = reel ? 30 : 26, bFs = reel ? 78 : 66, cFs = reel ? 30 : 26;
-  ctx.textAlign = 'left'; ctx.font = `800 ${kFs}px ${SANS}`; ctx.fillStyle = '#ffc83d';
-  withTag({ r: 'reveal' }, () => text(ctx, `THE ANSWER: ${gq.letter}`, x0 + pad, y0 + pad + kFs * 0.85));
-  ctx.font = `800 ${bFs}px ${SANS}`; ctx.fillStyle = '#ffffff';
-  const by = y0 + pad + kFs + 12 + bFs * 0.82;
-  withTag({ k: gq.key, v: 'reveal', r: 'reveal' }, () => text(ctx, shrink(ctx, gq.options[gq.answer], w - 2 * pad, 40), x0 + pad, by));
-  const c = fitWrap(ctx, gq.claim, w - 2 * pad, 2, cFs, 20, (px) => `600 ${px}px ${SANS}`);
-  ctx.fillStyle = '#e6edf5'; ctx.font = `600 ${c.px}px ${SANS}`;
-  withTag({ k: gq.key, v: 'reveal', r: 'reveal' }, () => c.lines.slice(0, 2).forEach((ln, i) => text(ctx, ln, x0 + pad, by + 14 + c.px * 0.9 + i * c.px * 1.15)));
+  // (phase P2b, M11: the letter and the number only, big; the claim is the reveal's own card, read below it)
+  const bFs = reel ? 96 : 80;
+  ctx.textAlign = 'center'; ctx.font = `800 ${bFs}px ${SANS}`; ctx.fillStyle = '#ffc83d';
+  withTag({ k: gq.key, v: 'reveal', r: 'reveal' }, () => text(ctx, shrink(ctx, `${gq.letter} · ${gq.options[gq.answer]}`, w - 2 * pad, 40), (x0 + x1) / 2, y0 + h / 2 + bFs * 0.32));
   ctx.restore(); ctx.textAlign = 'left';
 }
 /** The v5 end frame (roadmap P2 step 9), laid out bottom up as layoutBodyOutro: the loop line and the call to action at
@@ -1861,6 +1929,7 @@ function drawReveal(ctx: CanvasRenderingContext2D, r: { x0: number; y0: number; 
  *  first, then the small lines go, never a line over another. */
 export interface SpineOutroItem { kind: string; lines: string[]; px: number; font: string; color: string; x: number; y: number; lh: number; r?: string; v?: string; right?: string; rightColor?: string; rightX?: number }
 export function layoutSpineOutro(ctx: CanvasRenderingContext2D, o: Overlay, end: SpineEndView, format: Format, topBot: number): { items: SpineOutroItem[]; boxes: OutroBox[]; y0: number } {
+  if (end.lines?.length) return layoutEndLines(ctx, end, format, topBot);
   const reel = format === 'reel', S = SAFE[format], L = S.left, RL = S.rightLow;
   const y0 = topBot + (reel ? 28 : 18);
   const loopPx = reel ? 28 : 24, loopY = S.bottom - 8;
@@ -1918,6 +1987,49 @@ export function layoutSpineOutro(ctx: CanvasRenderingContext2D, o: Overlay, end:
   return { items, boxes, y0 };
 }
 export type SpineEndView = NonNullable<PlanView['spine']>['end'];
+/** Phase P2b (critique 2026-12-06, M11): the end frame with only what can be read in its time (video-segments
+ *  endFrameOf chose the lines and the length): the title, the drive warning with alcohol, the body it is estimated for,
+ *  the five axes (a short word each), the cheat lines that fit and the sources, large, from the top down. */
+function layoutEndLines(ctx: CanvasRenderingContext2D, end: SpineEndView, format: Format, topBot: number): { items: SpineOutroItem[]; boxes: OutroBox[]; y0: number } {
+  const reel = format === 'reel', S = SAFE[format], L = S.left, RL = S.rightLow, y0 = topBot + (reel ? 28 : 18);
+  const layout = (k: number) => {
+    const out: SpineOutroItem[] = [], sz = (n: number) => Math.round(n * k);
+    let y = y0 + sz(reel ? 20 : 16);
+    const block = (kind: string, s: string, max: number, min: number, weight: number, color: string, lines: number, after: number, family = SANS, r?: string, v?: string) => {
+      const f = fitWrap(ctx, s, RL - L, lines, sz(max), sz(min), (px) => `${weight} ${px}px ${family}`), ls = f.lines.slice(0, lines);
+      out.push({ kind, lines: ls, px: f.px, font: `${weight} ${f.px}px ${family}`, color, x: L, y: y + f.px * 0.9, lh: f.px * 1.14, r, v });
+      y += f.px * 0.9 + (ls.length - 1) * f.px * 1.14 + after;
+    };
+    const ls = end.lines!;
+    ls.forEach((l, i) => {
+      if (l.kind === 'title') block('title', l.text, reel ? 64 : 54, 38, 400, '#ffffff', 1, sz(reel ? 22 : 16), SERIF);
+      else if (l.kind === 'warn') block('warn', l.text, reel ? 34 : 29, 22, 700, WARN_COL, 1, sz(reel ? 18 : 12));
+      else if (l.kind === 'score') block('scorehead', l.text.toUpperCase(), reel ? 26 : 22, 16, 700, '#9fb0c4', 1, sz(8));
+      else if (l.kind === 'axis') {
+        const rowPx = sz(reel ? 40 : 34), rowLH = Math.round(rowPx * 1.34);
+        ctx.font = `700 ${rowPx}px ${SANS}`;
+        const labW = Math.max(...ls.filter((x) => x.kind === 'axis').map((x) => ctx.measureText(x.label ?? '').width)) + 26;
+        y += rowLH * 0.8;
+        ctx.font = `600 ${rowPx}px ${SANS}`;
+        out.push({ kind: 'axis', lines: [l.label ?? ''], px: rowPx, font: `700 ${rowPx}px ${SANS}`, color: '#e6edf5', x: L, y, lh: rowLH, r: 'score', right: shrink(ctx, l.text, RL - L - labW, 20), rightColor: l.tier === null || l.tier === undefined ? '#8292a7' : ['#9ff0c0', '#ffe28a', '#ffc07a', '#ff9f9f'][l.tier], rightX: L + labW });
+        y += rowLH * 0.2 + (ls[i + 1]?.kind !== 'axis' ? sz(reel ? 22 : 16) : 0);
+      } else if (l.kind === 'cheat') block('cheat', `${l.label}: ${l.text}`, reel ? 32 : 27, 20, 600, '#d6e2ee', 2, sz(10), SANS, 'cheat', `cheat:${i}`);
+      else block('sources', l.text, reel ? 28 : 24, 17, 600, '#8fa1b6', 1, 0, SANS, 'sources');
+    });
+    return { out, y };
+  };
+  let lay = layout(1);
+  for (const k of [0.94, 0.88, 0.82, 0.76, 0.7]) { if (lay.y <= S.bottom - 8) break; lay = layout(k); }
+  const items = lay.out;
+  const boxes: OutroBox[] = items.map((it) => {
+    ctx.font = it.font;
+    const w = Math.max(...it.lines.map((ln) => ctx.measureText(ln).width));
+    let r = it.x + w;
+    if (it.right) { ctx.font = it.font.replace(/^700/, '600'); r = Math.max(r, (it.rightX ?? it.x) + ctx.measureText(it.right).width); }
+    return { kind: it.kind, l: it.x, r, t: it.y - it.px * 0.86, b: it.y + (it.lines.length - 1) * it.lh + it.px * 0.26 };
+  });
+  return { items, boxes, y0 };
+}
 function drawSpineOutro(ctx: CanvasRenderingContext2D, W: number, H: number, o: Overlay, end: SpineEndView, alpha: number, format: Format, topBot: number, tt = 9) {
   if (alpha <= 0.001) return;
   ctx.save(); ctx.globalAlpha = alpha;
@@ -1929,8 +2041,10 @@ function drawSpineOutro(ctx: CanvasRenderingContext2D, W: number, H: number, o: 
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   for (const it of lay.items) {
     ctx.fillStyle = it.color; ctx.font = it.font;
-    withTag(it.r ? { r: it.r, v: it.v } : null, () => it.lines.forEach((ln, i) => text(ctx, ln, it.x, it.y + i * it.lh)));
-    if (it.right) { ctx.fillStyle = it.rightColor ?? '#ffffff'; ctx.font = it.font.replace(/^700/, '600'); text(ctx, it.right, it.rightX ?? it.x, it.y); }
+    // (phase P2b: the end frame's own words are tagged 'end', so the timeline counts what there is to read on it)
+    const own = !!end.lines?.length;
+    withTag(it.r ? { r: it.r, v: own && !it.v?.startsWith('cheat:') ? 'end' : it.v } : own ? { v: 'end' } : null, () => it.lines.forEach((ln, i) => text(ctx, ln, it.x, it.y + i * it.lh)));
+    if (it.right) { ctx.fillStyle = it.rightColor ?? '#ffffff'; ctx.font = it.font.replace(/^700/, '600'); withTag(own ? { v: 'end' } : null, () => text(ctx, it.right!, it.rightX ?? it.x, it.y)); }
   }
   ctx.restore(); ctx.textAlign = 'left';
 }
@@ -2294,6 +2408,59 @@ function drawAnswer(ctx: CanvasRenderingContext2D, W: number, Lo: ReturnType<typ
 
 /** Comparison end card: both days in two columns (the lights come on in turn, left and right), the verdict lands
  *  (verdictOf only: alcohol never "wins"; sparks only with its 🏆), and one line to comment on (VIDEO_COPY). */
+/** Phase P2b (critique 2026-12-06, M11: ~110 words for 2.7-3.3 s): a comparison's v5 end frame with only what can be
+ *  read in its time (video-segments cmpEndOf chose the lines and the length): each side's name over the axes on which
+ *  the two differ, the guess's answer, the verdict, the warning with alcohol, the one action and the sources, large;
+ *  then the call to action and the loop line. Its own words are tagged 'end' (the verdict 'reveal', the same visual as
+ *  the 24 h beat's), so the timeline checks they can be read. */
+function drawCmpEnd5(ctx: CanvasRenderingContext2D, o: CmpOverlay, lines: import('./video-segments').CmpEndLine[], L: number, RL: number, y0: number, bottom: number) {
+  const layout = (k: number, draw: boolean) => {
+    let y = y0;
+    const sz = (n: number) => Math.round(n * k);
+    const rows = lines.filter((l) => l.kind === 'axis');
+    if (rows.length) {
+      const gap = 16, cw = (RL - L - gap) / 2, rowH = sz(44), ch = sz(72) + rows.length * rowH + sz(14);
+      if (draw) [o.a, o.b].forEach((s, side) => {
+        const x = L + side * (cw + gap);
+        ctx.fillStyle = 'rgba(16,28,44,.94)'; roundRect(ctx, x, y, cw, ch, 22); ctx.fill(); ctx.strokeStyle = lighten(s.color); ctx.lineWidth = 3; ctx.stroke();
+        const nm = fitWrap(ctx, s.name, cw - 40, 1, sz(44), 24, (px) => `400 ${px}px ${SERIF}`);
+        ctx.fillStyle = '#ffffff'; ctx.font = `400 ${nm.px}px ${SERIF}`; withTag({ v: 'end' }, () => text(ctx, fit(ctx, nm.lines[0] ?? s.name, cw - 40), x + 20, y + sz(54)));
+        rows.forEach((r, j) => {
+          const ry = y + sz(72) + j * rowH + sz(30);
+          ctx.font = `700 ${sz(26)}px ${SANS}`; ctx.fillStyle = '#9fb0c4'; withTag({ r: 'score', v: 'end' }, () => text(ctx, r.label ?? '', x + 20, ry));
+          const lw = ctx.measureText(`${r.label ?? ''} `).width + 8, tier = r.tiers?.[side];
+          ctx.font = `600 ${sz(26)}px ${SANS}`; ctx.fillStyle = tier === null || tier === undefined ? '#8292a7' : ['#9ff0c0', '#ffe28a', '#ffc07a', '#ff9f9f'][tier];
+          withTag({ r: 'score', v: 'end' }, () => text(ctx, shrink(ctx, r.words?.[side] ?? '', cw - 40 - lw, 14), x + 20 + lw, ry));
+        });
+      });
+      y += ch + sz(22);
+    }
+    for (const l of lines.filter((x) => x.kind !== 'axis')) {
+      const st: { px: number; w: number; c: string; r?: string; v: string; s: string } = l.kind === 'verdict' ? { px: sz(34), w: 700, c: '#ffffff', v: 'reveal', s: l.text }
+        : l.kind === 'warn' ? { px: sz(32), w: 700, c: WARN_COL, v: 'end', s: l.text } : l.kind === 'answer' ? { px: sz(32), w: 700, c: '#ffe2a0', v: 'end', s: `✓ ${l.text}` }
+          : l.kind === 'action' ? { px: sz(28), w: 700, c: '#a7f3c4', r: 'action', v: 'end', s: `→ ${l.text}` } : { px: sz(24), w: 600, c: '#8fa1b6', r: 'sources', v: 'end', s: l.text };
+      const f = fitWrap(ctx, st.s, RL - L - (l.kind === 'verdict' ? 44 : 8), l.kind === 'verdict' ? 3 : 2, st.px, 18, (p) => `${st.w} ${p}px ${SANS}`);
+      const bh = l.kind === 'verdict' ? 24 + f.lines.length * f.px * 1.22 : 0;
+      if (draw) {
+        if (l.kind === 'verdict') { ctx.fillStyle = 'rgba(92,211,255,.12)'; roundRect(ctx, L, y, RL - L, bh, 20); ctx.fill(); ctx.strokeStyle = 'rgba(92,211,255,.6)'; ctx.lineWidth = 3; ctx.stroke(); }
+        ctx.fillStyle = st.c; ctx.font = `${st.w} ${f.px}px ${SANS}`;
+        withTag({ ...(st.r ? { r: st.r } : {}), v: st.v }, () => f.lines.forEach((ln, i) => text(ctx, ln, L + (l.kind === 'verdict' ? 22 : 4), y + (l.kind === 'verdict' ? 12 + f.px * 0.92 + i * f.px * 1.22 : f.px * 0.9 + i * f.px * 1.18))));
+      }
+      y += (l.kind === 'verdict' ? bh : f.px * 0.9 + (f.lines.length - 1) * f.px * 1.18) + sz(18);
+    }
+    return y;
+  };
+  // (the call to action and the loop line at the bottom: the lines above shrink until all of them fit)
+  const ctaY = bottom - 46;
+  let k = 1; for (const kk of [1, 0.92, 0.85, 0.78, 0.7]) { k = kk; if (layout(kk, false) <= ctaY - 46) break; }
+  const yEnd = layout(k, true);
+  const cta = fitWrap(ctx, o.answer ? VIDEO_COPY.ctaCompare : VIDEO_COPY.ctaComparePick, RL - L, 1, 42, 30, (px) => `700 ${px}px ${SANS}`);
+  ctx.fillStyle = '#ffffff'; ctx.font = `700 ${cta.px}px ${SANS}`;
+  const cy = Math.min(yEnd + cta.px * 0.9, ctaY);
+  text(ctx, cta.lines[0] ?? '', L, cy);
+  ctx.fillStyle = ACCENT; ctx.font = `600 26px ${SANS}`;
+  text(ctx, fit(ctx, VIDEO_COPY.loop(o.solid, true, o.mixed), RL - L), L, Math.min(cy + 42, bottom - 4));
+}
 function drawSplitOutro(ctx: CanvasRenderingContext2D, W: number, H: number, o: CmpOverlay, alpha: number, topBot: number, tt = 9, cues?: Plan['cues'], c5?: Plan['cmp5']) {
   if (alpha <= 0.001) return;
   const S = SAFE.reel, L = S.left, RL = S.rightLow;
@@ -2305,6 +2472,8 @@ function drawSplitOutro(ctx: CanvasRenderingContext2D, W: number, H: number, o: 
   ctx.fillStyle = g; ctx.fillRect(0, y0 - 60, W, 100); ctx.fillStyle = 'rgba(4,7,12,.88)'; ctx.fillRect(0, y0 + 40, W, H - y0 - 40);
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   let y = y0 + 40;
+  // (phase P2b, M11: a v5 comparison's end frame shows only what can be read in its time)
+  if (c5?.end?.lines.length) { drawCmpEnd5(ctx, o, c5.end.lines, L, RL, y - 20, S.bottom); ctx.restore(); ctx.textAlign = 'left'; return; }
   ctx.fillStyle = ACCENT; ctx.font = `700 30px ${SANS}`; text(ctx, 'AFTER 24 HOURS', L, y);
   y += 20;
   // round 5 (critic: "two cards of ~10 px text"): bigger words (≥ 26 px), and only the lights that were not green

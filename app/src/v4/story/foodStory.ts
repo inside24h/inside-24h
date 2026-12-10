@@ -16,19 +16,20 @@ import { TIPS } from '../../content/tips';
 import { arcClass, DV, factInOf, timeAt } from '../video-facts';
 import { ANCHORS, anchorCount, anchorText, REFERENCE } from './everyday';
 import { energyAxis, fullnessAxis, nutrientsAxis, sleepAxis, sugarAxis, type SleepIn } from './axes';
-import { surprisesOf } from './surprise';
+import { numbersSeed, surprisesOf } from './surprise';
 import { unknownsOf } from './unknowns';
 import type { AxisKey, CurveKey, FoodStory, Ladder, StoryAction, StoryCurve, StoryEvent, StoryNumber } from './types';
 
-const hh = (m: number) => `${String(Math.floor((((m % 1440) + 1440) % 1440) / 60)).padStart(2, '0')}:${String(Math.floor(((m % 60) + 60) % 60)).padStart(2, '0')}`;
+/** A time of day on a 24-hour clock ("23:00"; the story says clock12 since phase P2b, US English). */
+export const hh = (m: number) => `${String(Math.floor((((m % 1440) + 1440) % 1440) / 60)).padStart(2, '0')}:${String(Math.floor(((m % 60) + 60) % 60)).padStart(2, '0')}`;
 /** A model time as said everywhere (timeWords C12): to 5 min under 2 h, else to the half hour. */
 export const minText = (min: number) => { const [n, u] = timeAt(min); return u === 'minutes' ? `${n} min` : `${n} h`; };
 /** The minutes a model time is said as (minText), so a number and its text never disagree. */
 export const minSaid = (min: number) => { const [n, u] = timeAt(min); return u === 'minutes' ? n : n * 60; };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const fmt = (x: number) => (x >= 1000 ? x.toLocaleString('en-US') : String(x));
-/** A short stable hash (the guess options' seed). */
-function hash(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; }
+/** A short stable hash (the guess options' seed until phase P2b, which seeds them with the item's own numbers). */
+export function hash(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; }
 
 /** The glucose peak, its minute and when it is back near the start (the quick answer's definitions, Answers.tsx). */
 export function sugarTimes(g: ArrayLike<number>): { peak: number; peakAt: number; backAt: number } {
@@ -57,14 +58,36 @@ export function bacAtBed(bac: ArrayLike<number>, bedRel: number): number {
   for (let m = bedRel; m <= Math.min(bac.length - 1, bedRel + SLEEP_WINDOW_MIN); m++) v = Math.max(v, bac[m]);
   return v;
 }
+/** Phase P2b (critique 2026-12-06, B1): blood alcohol in the sleep window above this (‰) is "alcohol still in your blood
+ *  at bedtime": the ONE threshold the Sleep axis, the best time and the video share. */
+export const ALCOHOL_AT_BED = 0.02;
+/** The fewest minutes from the first sip to bedtime that leave no alcohol in the sleep window (bacAtBed ≤ ALCOHOL_AT_BED),
+ *  in 5-min steps; null when that takes more than a day. */
+export function alcoholClearMin(bac: ArrayLike<number>): number | null {
+  let pk = 0; for (let m = 1; m < Math.min(bac.length, 1441); m++) if (bac[m] > bac[pk]) pk = m;
+  for (let d = Math.ceil(pk / 5) * 5; d <= 1440; d += 5) if (bacAtBed(bac, d) <= ALCOHOL_AT_BED) return d;
+  return null;
+}
+/** A time of day as US English says it, on a 12-hour clock ("4:20 PM", "11 PM", "12 AM"). */
+export function clock12(min: number): string {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440, h = Math.floor(m / 60), mm = m % 60;
+  return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+}
+/** Phase P2b (B1): a "latest time" said on screen is rounded DOWN to the half hour (never later than the model's), so
+ *  "Before 6:30 PM" and "at least 4.5 h before bed" are the same moment. */
+const half = (m: number) => Math.floor(m / 30) * 30;
 const downsample = (y: ArrayLike<number>, scale = 1, dp = 3): number[] => {
   const out: number[] = [], k = 10 ** dp;
   for (let m = 0; m <= 1440 && m < y.length; m += 5) out.push(Math.round(y[m] * scale * k) / k || 0);
   return out;
 };
 
+/** Phase P2b (critique M10): carbs that are mostly sugars (half or more): "its carbs become blood sugar" is not true of
+ *  them: fructose, half of table sugar, is captured on its first pass through gut and liver (about 85%, francey2019) and
+ *  only part of it is turned into glucose over hours (sun2012, content/cola KL1-KL3); the glucose half raises blood sugar. */
+export const sugarLedCarbs = (m: { sugars: number; availCarbs: number }) => m.availCarbs > 0 && m.sugars >= 0.5 * m.availCarbs;
 /** True when the item is a drink (the story's first chapter is a sip, as everywhere: video-facts factInOf). */
-const isDrink = (x: Analysis) => !/bite/i.test(x.built.story.chapters[0]?.title ?? '');
+export const isDrink = (x: Analysis) => !/bite/i.test(x.built.story.chapters[0]?.title ?? '');
 
 /** Every number of the story (exported for class-stats.gen.test.ts, which needs them without the surprises). */
 export function numbersOf(x: Analysis, p: Profile): Record<string, StoryNumber> {
@@ -153,7 +176,7 @@ export function storyOf(x: Analysis, parts: Part[], p: Profile): FoodStory {
   const fi = factInOf(x), cls = arcClass(fi);
   const id = parts.length ? parts.map((q) => `${foodKey(q.food)}@${Math.round(q.grams)}`).join('+') : x.name;
   const slug = x.label.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'food';
-  const bedRel = minutesToBed(p), bed = hh(p.bedtimeMin);
+  const bedRel = minutesToBed(p), bed = clock12(p.bedtimeMin);
   const alc = b.alcoholG ?? 0, caf = b.caffeine.doseMg;
   const unknownSugar = x.sugarPeak === null;
 
@@ -187,7 +210,9 @@ export function storyOf(x: Analysis, parts: Part[], p: Profile): FoodStory {
   // ---- ladders (cause → effect → so what), each effect a story number ----
   const ladders: Ladder[] = [];
   if (N.stomachHalfMin) ladders.push({ min: N.stomachHalfMin.value, organ: 'stomach', cause: drink ? 'A drink leaves your stomach fast' : 'Your stomach churns it into a paste first', effectKey: 'stomachHalfMin', soWhat: 'Half of it has moved on to your small intestine.' });
-  if (N.sugarPeakMin && N.carbsG) ladders.push({ min: N.sugarPeakMin.value, organ: 'blood', cause: `Its ${N.carbsG.text} of carbs become blood sugar`, effectKey: 'sugarPeak', soWhat: 'Insulin brings it back to your usual level.' });
+  // (phase P2b, critique M10: sugar is not all blood sugar: the fructose half of table sugar or fruit sugar goes to the
+  // liver first, sugarLedCarbs; the starch of a starchy food does become blood glucose)
+  if (N.sugarPeakMin && N.carbsG) ladders.push({ min: N.sugarPeakMin.value, organ: 'blood', cause: sugarLedCarbs(m) && N.sugarG ? `The glucose part of its ${N.sugarG.text} of sugar becomes blood sugar` : `Its ${N.carbsG.text} of carbs become blood sugar`, effectKey: 'sugarPeak', soWhat: 'Insulin brings it back to your usual level.' });
   if (N.caffeinePeakMin && caf >= 10) ladders.push({ min: N.caffeinePeakMin.value, organ: 'brain', cause: `${N.caffeineMg.text} of caffeine reaches your brain`, effectKey: 'caffeineMg', soWhat: 'It blocks the signal that makes you sleepy.' });
   if (N.bacPeakMin && N.bacPeak) ladders.push({ min: N.bacPeakMin.value, organ: 'liver', cause: `${N.alcoholG.text} of alcohol reaches your blood`, effectKey: 'bacPeak', soWhat: 'Reactions slow down, even before you feel it.' });
   if (N.tgPeakH) ladders.push({ min: Math.round(N.tgPeakH.value * 60), organ: 'blood', cause: `Its ${N.fatG.text} of fat arrives through the lymph`, effectKey: 'tgPeakH', soWhat: 'Blood fat peaks hours after you ate.' });
@@ -197,13 +222,25 @@ export function storyOf(x: Analysis, parts: Part[], p: Profile): FoodStory {
 
   // ---- the cheat sheet: best time · pair with · swap for ----
   const a = (kind: StoryAction['kind'], text: string, grade: StoryAction['grade'], sources: string[], deltaKey?: string): StoryAction => ({ kind, text, grade, sources: [...sources], ...(deltaKey ? { deltaKey } : {}) });
+  // (phase P2b, critique B1: the best time comes from the SAME model numbers as the Sleep axis below: the blood alcohol
+  // in the sleep window against ALCOHOL_AT_BED, the caffeine's sleep risk at bedtime; its latest time is rounded down to
+  // the half hour, and `beforeBedMin` carries it, so the video's "at least N h before bed" is that very time)
   let bestTime: StoryAction | null;
-  if (alc > 1) bestTime = a('bestTime', 'Well before bed: alcohol still in your blood at bedtime makes the second half of the night lighter.', 'A', ['ebrahim2013']);
-  else if (caf >= 10) {
-    const late = latestForSleep(b.caffeine, p);
-    bestTime = late === null || p.bedtimeMin - late <= 30 ? a('bestTime', 'Any time today: this much caffeine is too little to touch your sleep.', 'B', ['gardiner2023', 'gardiner2025'])
-      : a('bestTime', `Before ${hh(late)}, so its caffeine is low by your ${bed} bedtime.`, 'B', ['gardiner2023', 'gardiner2025', 'drake2013']);
-  } else bestTime = a('bestTime', caf >= 1 ? 'Any time: too little caffeine to touch your sleep.' : 'Any time: no caffeine or alcohol in it to touch your sleep.', 'B', ['drake2013', 'ebrahim2013']);
+  const toBed = (late: number) => (((p.bedtimeMin - late) % 1440) + 1440) % 1440;
+  if (alc > 1) {
+    const clear = b.bac && b.bac.length > 60 ? alcoholClearMin(b.bac) : null, late = clear === null ? null : half(p.bedtimeMin - clear);
+    bestTime = late === null ? a('bestTime', 'As early as you can: some of it is still in your blood a day later.', 'A', ['jones2010', 'ebrahim2013'])
+      : a('bestTime', `Before ${clock12(late)}, so it is out of your blood by your ${bed} bedtime.`, 'A', ['jones2010', 'ebrahim2013']);
+    if (late !== null) bestTime.beforeBedMin = toBed(late);
+  } else if (caf >= 10) {
+    const late0 = latestForSleep(b.caffeine, p), late = late0 === null ? null : half(late0);
+    // (a dose that touches sleep even from the first hour of the day on is never "too little": phase P2b)
+    const early = late0 === null && sleepRiskAt(b.caffeine, Math.max(0, p.bedtimeMin - 6 * 60), sleepAnchors()).risk !== 'none';
+    bestTime = early ? a('bestTime', `As early as you can: even at 6 AM, enough of it is left at your ${bed} bedtime to touch sleep.`, 'B', ['gardiner2023', 'gardiner2025', 'drake2013'])
+      : late === null || p.bedtimeMin - late <= 30 ? a('bestTime', 'Any time today, as this much caffeine is too little to touch your sleep.', 'B', ['gardiner2023', 'gardiner2025'])
+        : a('bestTime', `Before ${clock12(late)}, so its caffeine is low by your ${bed} bedtime.`, 'B', ['gardiner2023', 'gardiner2025', 'drake2013']);
+    if (!early && late !== null && p.bedtimeMin - late > 30) bestTime.beforeBedMin = toBed(late);
+  } else bestTime = a('bestTime', caf >= 1 ? 'Any time, as it has too little caffeine to touch your sleep.' : 'Any time, as it has no caffeine or alcohol to touch your sleep.', 'B', ['drake2013', 'ebrahim2013']);
   let pairWith: StoryAction | null = null;
   if (alc > 1) pairWith = b.alcoholFed ? a('pairWith', 'This meal has food in it already, and food keeps the alcohol peak lower.', 'A', FACTORS.withMeal.sources)
     : a('pairWith', 'Have it with a meal: food keeps the alcohol peak at roughly half (40–57%).', 'A', FACTORS.withMeal.sources);
@@ -233,13 +270,14 @@ export function storyOf(x: Analysis, parts: Part[], p: Profile): FoodStory {
   // ---- the five axes ----
   const anchors = sleepAnchors();
   const risk = caf >= 1 ? sleepRiskAt(b.caffeine, bedRel, anchors) : { risk: 'none' as const, extra: 0 };
-  const atBed = b.bac && alc > 1 ? bacAtBed(b.bac, bedRel) > 0.02 : false;
+  const atBed = b.bac && alc > 1 ? bacAtBed(b.bac, bedRel) > ALCOHOL_AT_BED : false;
   const sIn: SleepIn = { bed, risk: risk.risk, extraMin: x.sleepDelayMin, hasCaffeine: caf >= 1, alcoholAtBed: atBed, alcoholTier: alc > 1 ? alcoholSleepTier(alc / Math.max(30, p.weightKg)) : null, hasAlcohol: alc > 1 };
   const axes: Record<AxisKey, ReturnType<typeof energyAxis>> = {
     energy: energyAxis(N), sugar: sugarAxis(N, unknownSugar), fullness: fullnessAxis(N, drink), sleep: sleepAxis(N, sIn), nutrients: nutrientsAxis(N),
   };
 
-  const surprises = surprisesOf(N, cls, hash(id), { bed, name: x.label, unit: p.glucoseUnit });
+  // (phase P2b: the guess options' seed is the item's own numbers, numbersSeed, never a hash tuned for the database)
+  const surprises = surprisesOf(N, cls, numbersSeed(N, x.label), { bed, name: x.label, unit: p.glucoseUnit, at: clock12(p.drinkAtMin) });
   const unknowns = unknownsOf({ hasCurve: !!x.glucose, unknownSugar, carbsG: m.availCarbs, caffeineMg: caf, alcoholG: alc, kcal: x.kcal,
     sweetener: drink && /\b(diet|zero|light|sugar[- ]free)\b/i.test(x.label) && m.sugars < 1 }).map((u) => ({ text: u.text, grade: u.grade, sources: [...u.sources] }));
 

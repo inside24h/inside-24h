@@ -51,12 +51,12 @@ export const RUBRIC: Record<AxisKey, AxisRubric> = {
       { tier: 2, word: 'Filling for its kcal', rule: '2 points' }, { tier: 3, word: 'Very filling for its kcal', rule: '3 points or more' },
     ],
     none: 'Not rated: under 20 kcal', grade: 'B', sources: ['rolls2009', 'dhillon2016', 'clark2013', 'dimeglio2000', 'holt1995'],
-    note: 'Estimate: a population rule of thumb from four food properties, not a measurement of how full you will feel.',
+    note: 'Estimate: a population rule of thumb from four food properties, not a measurement of how full you will feel. For a drink the kcal per gram is not used (it is mostly water, which fills less in a drink): only its protein and fiber, minus a point for drinking it.',
   },
   sleep: {
     key: 'sleep', label: 'Sleep', measures: 'caffeine left at your bedtime and how much longer falling asleep may take; alcohol still in your blood at bedtime',
     tiers: [
-      { tier: 0, word: 'No effect expected', rule: 'no caffeine or alcohol left that matters at bedtime' },
+      { tier: 0, word: 'No effect expected', rule: 'no caffeine or alcohol left that matters at bedtime ("Little effect expected" when some caffeine is left, under the level that delayed sleep in studies, or the alcohol is just gone)' },
       { tier: 1, word: 'Sensitive sleepers may notice', rule: 'caffeine above the cautious level, or a low dose of alcohol at bedtime' },
       { tier: 2, word: 'Slower to fall asleep', rule: 'caffeine that adds minutes to falling asleep, or a moderate dose of alcohol at bedtime' },
       { tier: 3, word: 'Much slower to fall asleep', rule: '20 or more extra minutes, or a high dose of alcohol at bedtime' },
@@ -102,7 +102,11 @@ export function sugarAxis(N: Record<string, StoryNumber>, unknownSugar: boolean)
 /** The Fullness points and their parts (shown as the inputs, so the rubric is never a black box). */
 export function fullnessPoints(N: Record<string, StoryNumber>, drink: boolean): { pts: number; parts: string[] } {
   const ed = n(N, 'energyDensity'), pr = n(N, 'proteinPer100kcal'), fi = n(N, 'fiberPer100kcal');
-  const d = FULLNESS.density.find((b) => ed < b.below)!;
+  // (phase P2b, critique M6: a drink's low kcal per gram is its water, and the water of a drink does not fill as the water
+  // in a food does: energy density is a measure of foods (beverages are left out of it, Rolls 2009), and kcal you drink
+  // fill you less than the same kcal you chew (DiMeglio & Mattes 2000). So a drink gets no density points, only its
+  // protein, its fiber and the liquid point: a cola, a beer or a juice is "Not very filling for its kcal")
+  const d = drink ? { pts: 0, label: 'kcal per gram not used for a drink' } : FULLNESS.density.find((b) => ed < b.below)!;
   const p = FULLNESS.protein.find((b) => pr >= b.atLeast), f = FULLNESS.fiber.find((b) => fi >= b.atLeast);
   const parts = [`${d.label} (${d.pts >= 0 ? '+' : ''}${d.pts})`];
   if (p) parts.push(`protein ${p.label} (+${p.pts})`);
@@ -114,10 +118,14 @@ export function fullnessAxis(N: Record<string, StoryNumber>, drink: boolean): Ax
   if (n(N, 'kcal') < FULLNESS_MIN_KCAL || !has(N, 'energyDensity')) return ax('fullness', null, 'Not rated', `Under ${FULLNESS_MIN_KCAL} kcal: too little energy to rate how filling it is.`, ['kcal']);
   const { pts } = fullnessPoints(N, drink);
   const t = FULLNESS.tiers.find((x) => pts <= x.maxPts)!.tier;
-  const why = `${N.energyDensity.text} · ${N.proteinPer100kcal.text} protein, ${N.fiberPer100kcal.text} fiber per 100 kcal${drink ? ' · a drink' : ''}.`;
+  const why = drink ? `A drink: kcal you drink fill you less · ${N.proteinPer100kcal.text} protein, ${N.fiberPer100kcal.text} fiber per 100 kcal.`
+    : `${N.energyDensity.text} · ${N.proteinPer100kcal.text} protein, ${N.fiberPer100kcal.text} fiber per 100 kcal.`;
   return ax('fullness', t, RUBRIC.fullness.tiers[t].word, why, ['energyDensity', 'proteinPer100kcal', 'fiberPer100kcal']);
 }
 
+/** Phase P2b (B1): caffeine left at bedtime from this many mg on is a number worth showing, and the Sleep axis never says
+ *  "No effect expected" beside it. */
+export const SLEEP_CAFFEINE_SHOWN_MG = 5;
 export interface SleepIn {
   bed: string; /** caffeine */ risk: 'none' | 'sensitive' | 'delay'; extraMin: number; hasCaffeine: boolean;
   /** alcohol in the blood while you fall asleep (above 0.02 ‰), its dose tier */ alcoholAtBed: boolean; alcoholTier: 'low' | 'moderate' | 'high' | null; hasAlcohol: boolean;
@@ -135,8 +143,13 @@ export function sleepAxis(N: Record<string, StoryNumber>, s: SleepIn): Axis {
       : `${N.caffeineAtBedMg.text} of caffeine left at ${s.bed}: most sleep normally, sensitive people may not.`;
     return ax('sleep', cafT as 1 | 2 | 3, RUBRIC.sleep.tiers[cafT].word, why, cafKeys, 'C', ['gardiner2025', 'gardiner2023', 'drake2013']);
   }
-  if (s.hasAlcohol) return ax('sleep', 0, 'Little effect expected', `Almost no alcohol should be left by ${s.bed}.`, ['alcoholG', ...(has(N, 'alcoholGoneMin') ? ['alcoholGoneMin'] : [])], 'C', ['ebrahim2013', 'jones2010']);
-  if (s.hasCaffeine) return ax('sleep', 0, 'No effect expected', `Only ${N.caffeineAtBedMg.text} of caffeine left at ${s.bed}: too little to matter.`, ['caffeineAtBedMg'], 'B', ['gardiner2023', 'drake2013']);
+  // (phase P2b, critique B1: "No effect expected" only when nothing that acts on sleep is left at bedtime; caffeine the
+  // video shows at bedtime, "33 mg", is "Little effect expected", with that very number in its why)
+  const cafLeft = s.hasCaffeine && n(N, 'caffeineAtBedMg') >= SLEEP_CAFFEINE_SHOWN_MG;
+  const cafWhy = cafLeft ? `${N.caffeineAtBedMg.text} of caffeine left at ${s.bed}, under the level that delayed sleep in studies.` : '';
+  if (s.hasAlcohol) return ax('sleep', 0, 'Little effect expected', `Almost no alcohol left by ${s.bed}.${cafLeft ? ` ${cafWhy}` : ''}`, ['alcoholG', ...(has(N, 'alcoholGoneMin') ? ['alcoholGoneMin'] : []), ...(cafLeft ? ['caffeineAtBedMg'] : [])], 'C', ['ebrahim2013', 'jones2010', ...(cafLeft ? ['gardiner2023'] : [])]);
+  if (cafLeft) return ax('sleep', 0, 'Little effect expected', cafWhy, ['caffeineAtBedMg'], 'B', ['gardiner2023', 'drake2013']);
+  if (s.hasCaffeine) return ax('sleep', 0, 'No effect expected', `Only ${N.caffeineAtBedMg?.text ?? '0 mg'} of caffeine left at ${s.bed}: too little to matter.`, ['caffeineAtBedMg'], 'B', ['gardiner2023', 'drake2013']);
   return ax('sleep', 0, 'No effect expected', 'No caffeine or alcohol in it.', [], 'A', ['drake2013', 'ebrahim2013']);
 }
 

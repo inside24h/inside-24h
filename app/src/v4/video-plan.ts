@@ -34,6 +34,14 @@ export function videoText(text: string): string {
 
 /** Seconds a caption needs on screen, by the reading rule. */
 export function readSeconds(text: string, firstOfStop = false): number { return readChars(text.trim().length, firstOfStop); }
+const readSecondsRelaxed = readSeconds;
+/** Phase P2b (critique 2026-12-06, M11): a card read at the readable floor, 0.3 s a word + 0.5 s, plus its hand-over
+ *  (and a new moment's place, BRISK.newStop), never under BRISK.min: the pace of a video whose facts would otherwise come
+ *  slower than SPINE.FACTS_PER_10S (PlanFx.brisk). */
+export const BRISK = { min: 2.0, handover: 0.3, newStop: 0.2 } as const;
+export function briskSeconds(text: string, firstOfStop = false): number { return Math.max(BRISK.min, 0.3 * wordCount(text) + 0.5 + BRISK.handover + (firstOfStop ? BRISK.newStop : 0)); }
+/** The reading time a plan used for its cards (Plan.brisk: briskSeconds, else readSeconds). */
+export const cardSeconds = (p: { brisk?: boolean }, text: string, firstOfStop = false) => (p.brisk ? briskSeconds(text, firstOfStop) : readSeconds(text, firstOfStop));
 /** The same rule for a number of new characters on screen (the comparison video shows two captions at once). */
 export function readChars(chars: number, firstOfStop = false): number {
   return Math.max(READ.minPage, READ.base + chars / READ.cps) + (firstOfStop ? READ.newStop : 0) + READ.fade;
@@ -97,7 +105,9 @@ export const isLongish = (cut: Cut) => cut !== 'short';
 /** One key moment of the day: the minute, the chapter title and its words at that minute. */
 /** `lines`: the moment's caption cards (video-beats.ts beatLines; computed from title + text when absent). */
 export interface StopIn { min: number; title: string; text: string; lines?: string[]; /** never left out (round 5) */ keep?: boolean; /** round 16: its first cards that must be shown */ must?: number;
-  /** phase P2: a moment of the v5 spine (video-segments.ts spineStops): the surprising number, what it means for you, one action; laid out as a card */ kind?: 'number' | 'forYou' | 'action' }
+  /** phase P2: a moment of the v5 spine (video-segments.ts spineStops): the surprising number, what it means for you, one action; laid out as a card
+   *  (phase P2b: 'reveal', the guess's answer at the moment it happens) */ kind?: 'number' | 'forYou' | 'action' | 'reveal';
+  /** phase P2b (critique M11): the least seconds its cards are on screen together (the reveal: 0.3 s a word + 0.5 s) */ minS?: number }
 /** Safety cards (round 5, critic P0): with alcohol, "a breath test can be positive" and "Don't drive." are shown in
  *  EVERY cut, together, and their moment is never left out. */
 export const SAFETY = /breath test|\bdrive\b/i;
@@ -148,13 +158,21 @@ export type CueKind = 'start' | 'move' | 'stop' | 'page' | 'outro' | 'end'
   /** phase P2: the spine's surprising number lands (a hit), and the guess's reveal (a riser 1 s before it, a hush after) */ | 'graph' | 'reveal';
 export interface Cue { t: number; kind: CueKind; data?: { level?: 0 | 1 | 2; side?: 0 | 1 | 2; v?: number; label?: string } }
 export interface Plan { frames: VFrame[]; stops: number[]; stopsU: number[]; pages: Page[]; cues: Cue[]; seconds: number; introS: number; outroS: number; peakT?: number;
+  /** phase P2b (M11): the least length this plan was laid out for, when lowered from LENGTH by its honest facts (PlanFx.lenMin) */ minS?: number;
+  /** phase P2b (M11): its cards are read at the readable floor (PlanFx.brisk, briskSeconds) */ brisk?: boolean;
   /** phase P2: the v5 spine laid on this plan (video-plan withSpine): its guess, its cards' kinds and numbers, the end frame, and when the reveal starts */ spine?: SpinePlan;
   /** phase P2, a comparison: each side's card numbers (side B's keys "b:…"), its 5 axes for the end frame, the sources line */ cmp5?: CmpSpine }
 export interface CmpSpine { /** both sides' story numbers for the timeline (side B's keys "b:…") */ nums: import('./video-telemetry').TeleNum[];
-  /** one action for the end frame (a side's cheat sheet, the one with a number of its own first) */ action?: { line: string; grade: string }; lines: [Record<string, string[]>, Record<string, string[]>]; axes: [{ label: string; word: string; tier: 0 | 1 | 2 | 3 | null }[], { label: string; word: string; tier: 0 | 1 | 2 | 3 | null }[]]; sources: string }
-export type SpinePlan = import('./video-segments').Spine & { revealT: number; /** the end frame starts (the outro) */ endT: number };
+  /** one action for the end frame (a side's cheat sheet, the one with a number of its own first) */ action?: { line: string; grade: string }; lines: [Record<string, string[]>, Record<string, string[]>]; axes: [{ label: string; word: string; tier: 0 | 1 | 2 | 3 | null }[], { label: string; word: string; tier: 0 | 1 | 2 | 3 | null }[]]; sources: string;
+  /** phase P2b (critique M11): what its end frame shows, readable in its time (video-segments cmpEndOf) */ end?: { lines: import('./video-segments').CmpEndLine[]; seconds: number } }
+export type SpinePlan = import('./video-segments').Spine & { revealT: number; /** phase P2b: the reveal's moment ends (its card leaves) */ revealEnd?: number; /** the end frame starts (the outro) */ endT: number };
 /** What the effects need from the model (all optional; the plan works without). */
 export interface PlanFx {
+  /** phase P2b (critique M11): the end frame's own length (video-segments endFrameOf: long enough to read it) */ outroS?: number;
+  /** phase P2b: the 24 h beat's own length (a v5 Short: its end frame takes that time to be read) */ celebS?: number;
+  /** phase P2b (critique M11): its cards are read at the readable floor (briskSeconds), not the relaxed reading rule */ brisk?: boolean;
+  /** phase P2b (critique M11): the least length this video may have, when its facts cannot fill the cut's own least
+   *  length at SPINE.FACTS_PER_10S (video-story singlePlan, planCompare's callers); never under LEN_FLOOR */ lenMin?: number;
   teaserMin?: number;     // the cold open (frame 0): the story's most dramatic minute (the main gauge's peak)
   peakMin?: number;       // the main gauge's peak: riser + impact (at most one per video, plus the comparison verdict)
   drinkAtMin?: number;    // clock time of the first sip, for the night time-lapse (22:00–07:00)
@@ -255,6 +273,10 @@ export const teaseCard = (title: string) => { const h = TEASE_HUMAN.find(([re]) 
  *  Short: 15-30 s for Shorts / Reels experiments. */
 // (round 13, critic P2-4: 74.6 / 54.8 s sat on the platforms' edges; a frame more in the transcode must still fit)
 export const LENGTH = { long: { min: 62, max: 73 }, medium: { min: 45, max: 53 }, short: { min: 24, max: 30 } } as const; /* (round 15: back to 30 s, the coordinator's call: over 30 s hurts Shorts retention) */ // (round 14: Shorts never under 24 s, critic P2-T1; up to 31.5 s so the peak AND the hook's answer fit) // (round 11: Shorts 23-30 s, research L2)
+/** Phase P2b (critique 2026-12-06, M11): the least a cut's length may be lowered to when it has too few facts to fill its
+ *  own least length at SPINE.FACTS_PER_10S (PlanFx.lenMin): a long cut is never shorter than a medium one's least, a
+ *  medium one never shorter than a Short's longest. */
+export const LEN_FLOOR = { long: 36, medium: 28, short: 24 } as const; // (a sparse food, a boiled egg, has 10-12 facts: 36 s of them, never 45 s of lulls)
 /** Long cut: more words are added to moments only up to this length (the rest of the minute is the body, not text). */
 export const FILL_S = 68;
 /** round 11: the same for each longer cut (medium: Reels). */
@@ -322,6 +344,8 @@ export function stopValue(s: StopIn): number {
 /** Picks the moments and caption pages, then lays out every frame of the video.
  *  toU/fromU map minutes to the app's day position (the clock is not linear: early minutes get more room). */
 export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => number, fromU: (u: number) => number, fx: PlanFx = {}): Plan {
+  // (phase P2b, M11: a brisk plan reads its cards at the readable floor)
+  const readSeconds = (t: string, first = false) => (fx.brisk ? briskSeconds(t, first) : readSecondsRelaxed(t, first));
   // one stop per minute (the later chapter wins, as on screen), in order, inside the day
   const byMin = new Map<number, StopIn>();
   for (const s of stopsIn) byMin.set(Math.max(0, Math.min(1440, s.min)), { ...s, min: Math.max(0, Math.min(1440, s.min)) });
@@ -340,10 +364,14 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
   const mustOf = (x: StopIn) => Math.max(mustCards(x.lines?.length ? x.lines : beatLines(x)), x.must ?? 0);
   const first1 = () => Math.max(1, mustOf(chosen[0]));
   const forced = (x: StopIn) => x.min === peakMin || x.min === payoffMin || !!x.keep || mustOf(x) > 0;
-  const val = (x: StopIn) => stopValue(x) + (forced(x) ? 10 : 0);
+  // (phase P2b: the reveal, the answer at its moment, is the last moment ever left out)
+  // (and what it means for you, critique M7, goes after the other kept moments, before the peak)
+  const val = (x: StopIn) => stopValue(x) + (forced(x) ? 10 : 0) + (x.kind === 'reveal' ? 100 : 0) + (x.kind === 'forYou' ? 3 : 0);
   const teaserMin = fx.teaserMin ?? peakMin ?? story.slice(1).reduce((b, x) => (stopValue(x) > stopValue(b) ? x : b), story[Math.min(1, story.length - 1)]).min;
 
-  const lim = LENGTH[cut];
+  // (phase P2b, critique M11: a video is never padded past what it has to say: a cut's least length is lowered to
+  // `fx.lenMin` when its facts, counted honestly, would come slower than SPINE.FACTS_PER_10S; never under LEN_FLOOR)
+  const lim = { min: Math.max(LEN_FLOOR[cut], Math.min(LENGTH[cut].min, fx.lenMin ?? Infinity)), max: LENGTH[cut].max };
   // 2026-10-24 BEATS: every caption card is one short complete thought (video-beats.ts), one card per page; a moment
   // shows its first card(s), the long cut adds more of its cards while there is room
   // (phase 4l, N2: the moments of a meal less than NEAR_STOP_MIN apart say one card each, NEAR_STOP_MIN; a sparse
@@ -353,10 +381,10 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
   // (phase 4l, N2: the longest run of generic cards in the order they are read; a lull's gauge card breaks it)
   const genRun = (pp: string[][], mins: number[] = chosen.map((c) => c.min)) => { let run = 0, best = 0; pp.forEach((p, i) => { if (i > 0 && lulls.has(mins[i])) run = 0; for (const c of p) { run = genericCard(c) ? run + 1 : 0; best = Math.max(best, run); } }); return best; };
   const linesOf = (s: StopIn) => { const ls = s.lines?.length ? s.lines : beatLines(s); return near.has(s.min) ? ls.slice(0, Math.max(1, mustCards(ls), s.must ?? 0)) : ls; };
-  const gk = cut === 'short' ? SHORT_GLIDE_K : 1; // (round 14: the short cut travels a little faster)
+  const gk = cut === 'short' || fx.brisk ? SHORT_GLIDE_K : 1; // (round 14: the short cut travels a little faster; phase P2b: so does a brisk plan)
   const glides = (list: StopIn[]) => gk * (list.reduce((a, s, i) => a + (i ? moveS(toU, list[i - 1].min, s.min) : 0), 0)
     + (list[list.length - 1].min < 1440 ? moveS(toU, list[list.length - 1].min, 1440) : 0));
-  const fixed = INTRO_S[cut] + OUTRO_S[cut] + CELEB_S[cut]; // intro, the 24 h beat, end card (the glides are counted apart)
+  const fixed = INTRO_S[cut] + (fx.outroS ?? OUTRO_S[cut]) + (fx.celebS ?? CELEB_S[cut]); // intro, the 24 h beat, end card (the glides are counted apart)
   // the start says what it is and its first number; a moment with safety cards shows all of them (round 5)
   // (phase 4h, critique M7: the first moment says one card, the clock then moves on: no 9-13 s at +0:00)
   const firstNOf = (s: StopIn, i: number) => Math.max(i === 0 ? 2 : 1, mustOf(s));
@@ -425,7 +453,7 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
   let pipe = 0;
   const lullX = () => { let x = 0; for (let i = 0; i <= chosen.length; i++) { const to = i < chosen.length ? chosen[i].min : 1440; if (i > 0 && lulls.has(to) && (i < chosen.length || chosen[i - 1].min < 1440)) x += Math.max(0, LULL_S - gk * moveS(toU, chosen[i - 1].min, to)); } return x; };
   // (phase 4h: the opening card has no new-moment bonus, see lay)
-  const total = (pp: string[][]) => fixed + glides(chosen) + lullX() + pp.reduce((acc, p) => acc + stopS(p), 0) - (pp[0]?.length ? READ.newStop : 0);
+  const total = (pp: string[][]) => fixed + glides(chosen) + lullX() + pp.reduce((acc, p, i) => acc + Math.max(stopS(p), chosen[i]?.minS ?? 0), 0) - (pp[0]?.length ? READ.newStop : 0);
 
   // 1) as many moments as fit, one card each: if too long, leave out the moment that says the least
   //    (stopValue; ties: the one closest in time to the moment before it). Text is never sped up.
@@ -494,7 +522,10 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
     for (const soft of [true, false]) {
       for (const i of order) {
         used[i]++; const next = pagesFor();
-        if (total(next) > Math.min(lim.max, fillS(cut)) || (soft && genRun(next) > Math.max(GENERIC_RUN_CARDS, genRun(pages)))) { used[i]--; continue; }
+        // (phase P2b, M11: a video whose least length was lowered for its facts fills only up to that length)
+        // (a card that brings a number, a fact, is added while the cut has room; only the others stop at that length)
+        const fact = (() => { const c = next[i]?.[next[i].length - 1] ?? ''; return /\d/.test(c) && !genericCard(c); })();
+        if (total(next) > Math.min(lim.max, fillS(cut), fx.lenMin !== undefined && !fact ? lim.min + 1 : Infinity) || (soft && genRun(next) > Math.max(GENERIC_RUN_CARDS, genRun(pages)))) { used[i]--; continue; }
         pages = next; grew = true; break;
       }
       if (grew) break;
@@ -552,6 +583,8 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
     // (phase 4h, critique M7: the first moment's first card is the "first bite" state: the hook just said what it is and
     // the clock and the stamp are already up, so it has no new-moment bonus; its clock leaves +0:00 by FIRST_CLOCK_S)
     const secs = chosen.map((_s, i) => pages[i].map((p, j) => { const r = readSeconds(p, j === 0 && i > 0 && !(named.has(chosen[i].min) && lulls.has(chosen[i].min))), w = r * (grows(i) ? stretch : 1), c = Math.min(w, Math.max(r, CARD_MAX_S)); lost += w - c; if (i === 0 && j === pages[0].length - 1) { const pad = Math.min(openPad, Math.max(0, Math.max(r, CARD_MAX_S) + 0.5 - c)); openGlide = openPad - pad; return c + pad; } return c; }));
+    // (phase P2b, M11: a moment with a reading floor of its own, the reveal, holds its cards at least that long)
+    chosen.forEach((s, i) => { const need = (s.minS ?? 0) - secs[i].reduce((a, x) => a + x, 0); if (need > 0 && secs[i].length) secs[i][secs[i].length - 1] += need; });
     // (phase 4j: what of the hook's room does not fit on the opening's last card, under CARD_MAX_S, the first glide takes)
     // first the glides after the impact, then the ones before it (as long as the impact still lands by PEAK_BY_S)
     const pi = Math.max(0, peakIdx()), calmG = (i: number) => (i < chosen.length ? calm.has(chosen[i].min) || lulls.has(chosen[i].min) : calm.has(chosen[chosen.length - 1].min) || lulls.has(1440));
@@ -828,8 +861,10 @@ export const CMP_PAGE = 40;
 /** Longest time one card stays on one side of the comparison (round 8). */
 export const CMP_REPEAT_S = 6; // characters per side and page (2026-10-23 split screen: three short lines under each body)
 export function planCompare(stopsIn: CmpStopIn[], cut: Cut, toU: (m: number) => number, fromU: (u: number) => number, fx: PlanFx = {}): Plan {
-  const lim = LENGTH[cut];
-  const fixed = INTRO_S[cut] + outroSeconds(cut, true) + CELEB_S[cut];
+  // (phase P2b, critique M11: a video is never padded past what it has to say: a cut's least length is lowered to
+  // `fx.lenMin` when its facts, counted honestly, would come slower than SPINE.FACTS_PER_10S; never under LEN_FLOOR)
+  const lim = { min: Math.max(LEN_FLOOR[cut], Math.min(LENGTH[cut].min, fx.lenMin ?? Infinity)), max: LENGTH[cut].max };
+  const fixed = INTRO_S[cut] + (fx.outroS ?? outroSeconds(cut, true)) + CELEB_S[cut]; // (phase P2b: the end frame as long as it takes to read, PlanFx.outroS)
   const byMin = new Map<number, CmpStopIn>();
   for (const s of stopsIn) { const m = Math.max(0, Math.min(1440, s.min)); byMin.set(m, { ...s, min: m }); }
   let chosen = [...byMin.values()].sort((x, y) => x.min - y.min);
@@ -886,7 +921,10 @@ export function planCompare(stopsIn: CmpStopIn[], cut: Cut, toU: (m: number) => 
   const value = (s: CmpStopIn) => stopValue({ min: s.min, title: '', text: s.a }) + stopValue({ min: s.min, title: '', text: s.b }) + (s.min === peakMin ? 10 : 0) + (s.keep ? 100 : 0) + (s.mid ? 200 : 0);
   let pages = pagesOf(chosen);
   const dropped: CmpStopIn[] = [];
-  while (total(pages) > lim.max && chosen.length > 2) {
+  // (phase P2b, M11: a comparison whose least length was lowered for its facts, fx.lenMin, leaves out its quietest moments
+  // down to about that length, as it would to fit its longest)
+  const fitMax = fx.lenMin !== undefined ? Math.min(lim.max, lim.min + 3) : lim.max;
+  while (total(pages) > fitMax && chosen.length > 2) {
     let drop = 1, best = Infinity;
     // (short cut: the last moment may go too, so the answer's moment always fits; the 24 h beat still closes the day)
     // (round 12: a side's own peak goes only when nothing else can)
@@ -899,7 +937,7 @@ export function planCompare(stopsIn: CmpStopIn[], cut: Cut, toU: (m: number) => 
     const keep = chosen;
     chosen = [...chosen, d].sort((x, y) => x.min - y.min);
     const np = pagesOf(chosen);
-    if (total(np) <= lim.max) pages = np; else chosen = keep;
+    if (total(np) <= fitMax) pages = np; else chosen = keep;
   }
   if (cut === 'short' && total(pages) < lim.min + 1) { shortTwo = true; const keepPer = new Map(perMin); perMin.clear(); const two = pagesOf(chosen); if (total(two) > lim.max) { perMin.clear(); keepPer.forEach((v, k) => perMin.set(k, v)); } if (total(two) <= lim.max) pages = two; else shortTwo = false; }
   // (phase 4h: a glide made a lull lasts at least LULL_S)
@@ -1057,7 +1095,7 @@ function layFrames(stops: { min: number; title?: string; titleB?: string; chip?:
   const glide = (from: number, to: number, nextStop: { min: number; title?: string; chip?: string; calm?: boolean } | null, shown = nextStop?.min ?? to, durFrom = from, durTo = to) => {
     const firstGlide = nGlide++ === 0;
     // (round 14, critic DC-1: a glide is never longer than GLIDE_MAX_S: it is a stretch without words)
-    const base = moveS(toU, durFrom, durTo) * (cut === 'short' ? SHORT_GLIDE_K : 1);
+    const base = moveS(toU, durFrom, durTo) * (cut === 'short' || fx.brisk ? SHORT_GLIDE_K : 1);
     const lull = !!nextStop && !!fx.lulls?.includes(nextStop.min);
     const n = (lull ? F(Math.max(base, LULL_S)) : F(Math.min(Math.max(GLIDE_MAX_S, base), base * (nextStop?.calm ? 1 : from >= (fx.peakMin ?? 0) ? fx.glideK ?? 1 : fx.glideK0 ?? 1)))) + (firstGlide && fx.openGlide ? F(fx.openGlide) : 0), out = F(0.25); // (phase 4e: never into a calm moment; a lull lasts LULL_S)
     const chipFrom = lull ? n - F(LULL_CHIP_S) : 0; // (round 13: only after the impact, which stays early)
@@ -1101,17 +1139,17 @@ function layFrames(stops: { min: number; title?: string; titleB?: string; chip?:
   }
   // round 11 (research R1): the payoff beat at +24:00, body in frame: the last words leave for "AFTER 24 HOURS", the
   // day's lights come on one by one (the comparison's verdict lands first), then a "day done" ring
-  const tCeleb = tNow(), nCeleb = F(CELEB_S[cut]);
+  const celebS = fx.celebS ?? CELEB_S[cut], tCeleb = tNow(), nCeleb = F(celebS);
   for (let k = 0; k < nCeleb; k++) frames.push({ phase: 'main', m: 1440, t: tNow(), cap: k < F(0.25) ? last?.cap : undefined, capB: k < F(0.25) ? last?.capB : undefined, title: lastStop?.title, titleB: lastStop?.titleB, capA: k < F(0.25) ? 1 - k / F(0.25) : 0, plateA: 0, k: 0, stop: endsAtDay ? lastStop.min : 1440, beat: 'end', celeb: k / nCeleb, pg: pg + 1 });
   if (fx.compare && fx.verdict) cues.push({ t: tCeleb + 0.3, kind: 'verdict', data: { label: fx.verdictTrophy ? 'trophy' : 'plain' } });
   const lFrom = fx.compare ? CMP_LIGHTS_FROM_S : LIGHTS_FROM_S, lStep = fx.compare ? CMP_LIGHTS_STEP_S : LIGHTS_STEP_S;
-  const lights = fx.lights ?? [];
+  const lights = celebS >= 0.8 ? fx.lights ?? [] : []; // (phase P2b: a beat too short for its lights shows none, never "Heart" for 0.1 s)
   lights.forEach((level, i) => cues.push({ t: tCeleb + lFrom + i * lStep, kind: 'lights', data: { level, v: i, side: fx.compare ? ((i % 2) as 0 | 1) : undefined } }));
-  cues.push({ t: Math.min(tCeleb + lFrom + lights.length * lStep + 0.1, tCeleb + CELEB_S[cut] - 0.5), kind: 'day', data: { label: fx.calmDay ? 'calm' : 'bright' } });
+  if (celebS >= 0.8) cues.push({ t: Math.min(tCeleb + lFrom + lights.length * lStep + 0.1, tCeleb + celebS - 0.5), kind: 'day', data: { label: fx.calmDay ? 'calm' : 'bright' } });
   // end card (short: ≤ 2.5 s; its last line hands over to the first frame: the loop)
   const tOut = tNow();
   cues.push({ t: tOut, kind: 'outro' });
-  const nOut = F(outroSeconds(cut, !!fx.compare));
+  const nOut = F(fx.outroS ?? outroSeconds(cut, !!fx.compare)); // (phase P2b: a single video's end frame as long as it takes to read)
   for (let i = 0; i < nOut; i++) frames.push({ phase: 'outro', m: 1440, t: tNow(), capA: 0, k: i / nOut, stop: 1440, beat: 'end' });
   cues.push({ t: tNow(), kind: 'end' });
   // phase 4k (critique 2026-11-21, M1: aperol stood at +0:10 to +0:11 from 9 to 17.5 s, carbonara at +1:29 for 9.6 s:
@@ -1228,7 +1266,7 @@ function layFrames(stops: { min: number; title?: string; titleB?: string; chip?:
   }
   cues.sort((x, y) => x.t - y.t);
   const stopMins = [...stops.map((s) => s.min), ...(!endsAtDay ? [1440] : [])];
-  return { frames, stops: stopMins, stopsU: stopMins.map(toU), pages: pageList, cues, seconds: frames.length / FPS, introS: nIntro / FPS, outroS: nOut / FPS, peakT: cues.find((c) => c.kind === 'peak')?.t };
+  return { frames, stops: stopMins, stopsU: stopMins.map(toU), pages: pageList, cues, seconds: frames.length / FPS, introS: nIntro / FPS, outroS: nOut / FPS, peakT: cues.find((c) => c.kind === 'peak')?.t, ...(fx.lenMin !== undefined ? { minS: Math.max(LEN_FLOOR[cut], Math.min(LENGTH[cut].min, fx.lenMin)) } : {}), ...(fx.brisk ? { brisk: true } : {}) };
 }
 const smooth01 = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 /** Phase 4j (critique 2026-11-17, M6): the title of a lull's card (withLullCards). */
@@ -1288,7 +1326,12 @@ export const REVEAL_LEAD_S = 2.4;
  *  left, `live` (the live curve's value at that minute), else nothing (the lull then stays wordless, as before 4j). */
 export function withSpine(plan: Plan, sp: import('./video-segments').Spine, live?: (m: number) => { title: string; text: string } | null, first?: (m: number) => { title: string; text: string } | null): Plan {
   const tOut = plan.cues.find((c) => c.kind === 'outro')?.t ?? plan.seconds - plan.outroS;
-  const revealT = Math.max(plan.introS + 1, tOut - REVEAL_LEAD_S);
+  // (phase P2b, critique 2026-12-06, M1: the reveal is the answer's own moment, its card "THE ANSWER: A", at the minute
+  // the answer happens on the story's clock, video-segments spineStops; it holds while that card is on screen. A plan
+  // without that moment, an older one, keeps the P2 reveal before the end frame)
+  const rf = sp.guess ? plan.frames.findIndex((f) => f.phase === 'main' && f.cap === sp.guess!.claim) : -1;
+  let revealT = Math.max(plan.introS + 1, tOut - REVEAL_LEAD_S), revealEnd = tOut;
+  if (rf >= 0) { let j = rf; while (j + 1 < plan.frames.length && plan.frames[j + 1].cap === sp.guess!.claim) j++; revealT = plan.frames[rf].t; revealEnd = plan.frames[j].t + 1 / FPS; }
   if (sp.guess) plan.cues.push({ t: revealT, kind: 'reveal', data: { label: sp.guess.letter } });
   let prev = '';
   for (const f of plan.frames) {
@@ -1312,6 +1355,6 @@ export function withSpine(plan: Plan, sp: import('./video-segments').Spine, live
     i = j;
   }
   plan.cues.sort((a, b) => a.t - b.t);
-  plan.spine = { ...sp, revealT, endT: tOut };
+  plan.spine = { ...sp, revealT, revealEnd, endT: tOut };
   return plan;
 }

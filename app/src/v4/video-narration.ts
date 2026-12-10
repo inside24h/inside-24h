@@ -117,6 +117,7 @@ export function speakable(s: string): string {
     .replace(/\bkcal\b/g, 'calories')
     .replace(/(\d)\s*ml\b/g, '$1 milliliters')
     .replace(/(\d)\s*g\b/g, '$1 grams')
+    .replace(/(\d)\s*kg\b/g, '$1 kilogram') // (phase P2b: "for a 70 kg adult", said "a 70 kilogram adult")
     .replace(/\bBAC\b/g, 'blood alcohol')
     .replace(/\s{2,}/g, ' ').trim());
 }

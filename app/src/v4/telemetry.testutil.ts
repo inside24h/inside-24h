@@ -43,7 +43,7 @@ export function filmSingleTimeline(it: AuditItem, cut: Cut, p: Profile = AUDIT_P
   const hook = `${o.hook.line1}\n${o.hook.line2}`, ctx = fakeCtx();
   let lead: SegId | null = null, leadM = -1;
   const st = storyOf(x, it.parts, p); // (phase P2: the story's numbers, to tell the item's own numbers on screen)
-  teleStart({ kind: 'single', cut, seconds: plan.seconds, fps: FPS, hook, name: o.name, nums: teleNumsOf(st.numbers), story: { guess: !!plan.spine?.guess, cheat: [st.cheat.bestTime, st.cheat.pairWith, st.cheat.swapFor].filter(Boolean).length, alcohol: st.safety.alcohol } });
+  teleStart({ kind: 'single', cut, seconds: plan.seconds, fps: FPS, hook, name: o.name, nums: teleNumsOf(st.numbers), story: { guess: !!plan.spine?.guess, cheat: [st.cheat.bestTime, st.cheat.pairWith, st.cheat.swapFor].filter(Boolean).length, alcohol: st.safety.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } });
   try {
     for (let i = 0; i < plan.frames.length; i++) {
       const fr = at(plan, i), m = Math.min(1440, fr.m);
@@ -67,7 +67,9 @@ export function filmCompareTimeline(a: Analysis, b: Analysis, cut: Cut): Timelin
   const c = auditCompare(a, b, cut), plan = c.cp.plan, g = c.cp.guess, ctx = fakeCtx();
   const sides = (fr: Plan['frames'][number]) => ([[a, fr.title], [b, fr.titleB]] as const).map(([x, title]) => beatOrgans(title, beatChapter(x.built.story.chapters, { ...fr, title }).focus).organs) as [string[], string[]];
   const split = splitPlanOf(plan.frames, sides);
-  teleStart({ kind: 'compare', cut, seconds: plan.seconds, fps: FPS, hook: c.hook, name: `${c.an} vs ${c.bn}`, nums: [...teleNumsOf(numbersOf(a, AUDIT_PROFILE)), ...teleNumsOf(numbersOf(b, AUDIT_PROFILE), 'b:')] });
+  teleStart({ kind: 'compare', cut, seconds: plan.seconds, fps: FPS, hook: c.hook, name: `${c.an} vs ${c.bn}`, nums: [...teleNumsOf(numbersOf(a, AUDIT_PROFILE)), ...teleNumsOf(numbersOf(b, AUDIT_PROFILE), 'b:')],
+    // (phase P2b, M11: the axes its end frame chose, cmpEndOf)
+    ...(plan.cmp5?.end ? { story: { guess: !!c.cp.guess, cheat: 0, alcohol: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), endAxes: plan.cmp5.end.lines.filter((l) => l.kind === 'axis').length } } : {}) });
   for (const fr of plan.frames) {
     const m = Math.min(1440, fr.m), card = fr.beat === 'hold' || fr.beat === 'hook';
     const shot = splitShot(fr, card ? sides(fr).flat() : [], split);
