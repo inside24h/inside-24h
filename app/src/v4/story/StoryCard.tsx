@@ -8,21 +8,17 @@ import type { Profile } from '../../science/profile';
 import type { Level } from '../../content/types';
 import { LEVEL_LABEL } from '../../content/types';
 import { tipSource } from '../../content/tips';
-import { analyze } from '../analyze';
 import type { Part } from '../food/parse';
 import { RUBRIC } from './axes';
-import { storyOf, stripOf } from './foodStory';
+import { stripOf } from './foodStory';
+import { cachedRun, runFor } from './run';
 import { AXIS_KEYS, type FoodStory } from './types';
 import './story.css';
 
-/** One story per (parts, profile, overMin): the strip and the card share it. */
-let last: { parts: Part[]; profile: Profile; overMin: number; s: FoodStory } | null = null;
-const cached = (parts: Part[], profile: Profile, overMin: number) => (last && last.parts === parts && last.profile === profile && last.overMin === overMin ? last.s : null);
+/** One story per (parts, profile, overMin): the strip, the card and (phase P5) the explorables share it (story/run.ts). */
+const cached = (parts: Part[], profile: Profile, overMin: number) => cachedRun(parts, profile, overMin)?.s ?? null;
 export function storyFor(parts: Part[], profile: Profile, overMin = 0): FoodStory {
-  if (last && last.parts === parts && last.profile === profile && last.overMin === overMin) return last.s;
-  const s = storyOf(analyze(parts, profile, overMin), parts, profile);
-  last = { parts, profile, overMin, s };
-  return s;
+  return runFor(parts, profile, overMin).s;
 }
 
 const Grade = ({ g }: { g: Level }) => <i className={`lv lv-${g === '?' ? 'q' : g}`} title={LEVEL_LABEL[g]}>{g}</i>;
@@ -30,8 +26,9 @@ function Sources({ ids }: { ids: string[] }) {
   return <span className="src">{ids.map((id) => { const s = tipSource(id); return s ? <a key={id} href={s.url} target="_blank" rel="noreferrer">{s.cite}</a> : null; })}</span>;
 }
 
-export function StoryCard({ part, parts, profile, overMin = 0, open, onToggle, onPersonalize }: {
+export function StoryCard({ part, parts, profile, overMin = 0, open, onToggle, onPersonalize, onExplore, onGuess }: {
   part: 'strip' | 'card'; parts: Part[]; profile: Profile; overMin?: number; open: boolean; onToggle: () => void; onPersonalize?: () => void;
+  /** phase P5: the way into "Try it yourself" (what-if, best time, depth layers) and You Draw It */ onExplore?: () => void; onGuess?: () => void;
 }) {
   // the story runs the model again (and checks a swap): when the page is idle, so it never delays the first frames of
   // the body (the row's height is reserved, nothing moves when it arrives)
@@ -78,6 +75,12 @@ export function StoryCard({ part, parts, profile, overMin = 0, open, onToggle, o
       <dl className="scheat">
         {cheat.map(([label, x]) => <div key={label}><dt>{label}</dt><dd>{x ? <>{x.text} <Grade g={x.grade} /></> : <span className="mute">Nothing to change here.</span>}</dd></div>)}
       </dl>
+      {(onExplore || onGuess) && (
+        <div className="storyexplore">
+          {onExplore && <button className="primary" onClick={onExplore}><span aria-hidden="true">✎ </span>What if…? Try it</button>}
+          {onGuess && <button className="ghost" onClick={onGuess}>Guess the curve</button>}
+        </div>
+      )}
       <details className="sunknown">
         <summary>What we don’t know</summary>
         <ul>{s.unknowns.map((u) => <li key={u.text}><Grade g={u.grade} /> {u.text} <Sources ids={u.sources} /></li>)}</ul>

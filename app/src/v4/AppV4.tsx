@@ -82,13 +82,14 @@ const SHORT_OF = { energy: 'Blood sugar', heart: 'Heart', water: 'Water', brain:
 import { cityLabel, climateNow, findCity } from './climate/cities';
 import { simulateHydration } from '../science/hydration';
 import { SUPPORT } from './support';
-import { Tour } from './Tour';
+// (phase P5: You Draw It replaced the Tour as the onboarding; Tour.tsx stays on disk)
 import { CalmBar } from './CalmBar';
 import { Answers, mealLinesFor, quickAnswers } from './Answers';
 import { personalNotes } from '../science/personal';
 import { Disclaimer, HowWeKnow } from './HowWeKnow';
 import { bacRangeText, glucoseRangeTextIn } from '../science/ranges';
 import { Compare, EveryDay, Passport, Pro, StoryCard, StoryPanel, VideoFallback, YourBody } from './lazyUi'; // loaded on first use (phase P3: StoryPanel and Passport too, out of the first download)
+import { CurveTable, EventPins, Explore, YouDrawIt } from './lazyUi'; // phase P5: the explorables, each its own chunk
 import { isTouch } from './perf/device';
 import { analyze, sugarDeltaText, sugarPeakText, verdictOf, type Analysis } from './analyze';
 import { SwapCard, useSwap } from './Swap';
@@ -290,8 +291,13 @@ export default function AppV4() {
   useEffect(() => { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* fine */ } }, [profile]);
   const [selected, setSelected] = useState<string | null>(HASH_ORGAN);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
-  const [panel, setPanel] = useState<'body' | 'you' | 'about' | 'every' | 'rules' | 'colours' | 'support' | 'pro' | 'method' | null>(
-    (['body', 'about', 'every', 'rules', 'colours', 'support', 'pro'] as const).find((x) => x === HASH.get('panel')) ?? null);
+  const [panel, setPanel] = useState<'body' | 'you' | 'about' | 'every' | 'rules' | 'colours' | 'support' | 'pro' | 'method' | 'explore' | null>(
+    LINK.w !== undefined && LINK_FOOD ? 'explore' : (['body', 'about', 'every', 'rules', 'colours', 'support', 'pro'] as const).find((x) => x === HASH.get('panel')) ?? null);
+  // phase P5: You Draw It (the onboarding, once, on the first food with a curve to guess; #g=… opens a guess revealed)
+  // and the what-if state of "Try it yourself" (#w=…); both go into the link while they are open
+  const [ydi, setYdi] = useState<{ shared?: string; onboard?: boolean } | null>(() => (LINK.g && LINK_FOOD ? { shared: LINK.g } : null));
+  const [ydiCode, setYdiCode] = useState<string | null>(null);
+  const [whatIf, setWhatIf] = useState<string>(LINK.w ?? '');
   const [sceneError, setSceneError] = useState<unknown>(null);
   const [touched, setTouched] = useState(false);
   const [productId, setProductId] = useState(HASH_P);
@@ -960,6 +966,30 @@ export default function AppV4() {
   };
   const fileName = `inside24h-${PRODUCT.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 
+  // ---- phase P5: You Draw It as the onboarding (it replaces the Tour): on the first food with a curve to guess, once in
+  // this browser, never over a shared moment (#t=…), a QA render, the share dialog or an open panel
+  const ydiAsked = useRef(false);
+  useEffect(() => {
+    if (ydiAsked.current || ydi || !started || !calmNow || !currentParts.length || HASH_T !== null || HASH.get('render') || share || panel) return;
+    let seen = false;
+    try { seen = localStorage.getItem(YDI_SEEN) === '1'; } catch { /* storage blocked: ask */ }
+    if (seen) { ydiAsked.current = true; return; }
+    const id = setTimeout(() => { ydiAsked.current = true; setPlaying(false); setYdi({ onboard: true }); }, 900);
+    return () => clearTimeout(id);
+  }, [started, calmNow, currentParts, share, panel, ydi]);
+  useEffect(() => {
+    const open = () => { setPanel(null); setYdi({}); };
+    window.addEventListener('i24-guess', open);
+    return () => window.removeEventListener('i24-guess', open);
+  }, []);
+  const closeYdi = useCallback(() => {
+    try { localStorage.setItem(YDI_SEEN, '1'); } catch { /* fine */ }
+    setYdi((y) => { if (y?.onboard && !prefersReducedMotion()) setPlaying(true); return null; });
+  }, []);
+  const noYdi = useCallback(() => { ydiAsked.current = false; setYdi(null); }, []); // nothing to guess here: ask on the next food
+  const onPin = useCallback((m: number, organ: string | null) => { jump(m); if (organ) { setSelected(organ); setWholeBody(false); setFlightKey((k) => k + 1); } }, [jump]);
+  const pins = currentParts.length ? <EventPins parts={currentParts} profile={profile} overMin={overEff} drinkAt={profile.drinkAtMin} onPin={onPin} /> : undefined;
+
   // ---- deep link: the address bar always describes what is on screen (replaceState, so no history spam).
   // The minute goes in only while paused / after scrubbing, never every frame.
   const sizeNow = productId === 'food' && currentParts.length === 1 ? sizes?.find((x) => Math.abs(x.mult - portion) < 1e-6 && x.mult !== 1) : undefined;
@@ -970,6 +1000,7 @@ export default function AppV4() {
     ...(sizeNow ? { s: sizeNow.k } : portionLinkable ? { n: portion } : {}),
     view: mode === 'detailed' ? 'detailed' : calm ? 'simple' : 'full',
     vs: compare && vsParts?.length ? mealText(vsParts) : undefined,
+    g: ydi && ydiCode ? ydiCode : undefined, w: panel === 'explore' ? whatIf : undefined,
   }, window.location.hash);
   const hashNow = started && share?.state !== 'rec' && !cmpRec ? linkHash(playing ? null : minute) : null;
   useEffect(() => {
@@ -1050,7 +1081,7 @@ export default function AppV4() {
           {started && <button className="ghost hdr" onClick={() => setCompare({})}><span aria-hidden="true">⇄ </span>Compare</button>}
           {started && <button className="ghost sharebtn" onClick={() => { setPlaying(false); setVideoOpen(false); setVStep(1); void loadVideoKit().then(() => { setKitReady(true); setShare({ state: videoSupportHere() === 'none' ? 'nosupport' : 'choose' }); }, () => setShare({ state: 'error', msg: 'We couldn’t load the video maker. Check your connection and try again.' })); }} disabled={share?.state === 'rec'}>{share?.state === 'rec' ? '● Recording…' : 'Share'}</button>}
           <button className="ghost hdr" onClick={() => setPanel('about')}>About</button>
-          <button className="ghost hdr pro" onClick={() => setPanel('pro')}>Pro <small>coming soon</small></button>
+          <button className="ghost hdr pro" onClick={() => setPanel('pro')}>Pro <small>data export</small></button>
           <button className="ghost hdr support" onClick={() => setPanel('support')}><span aria-hidden="true">♥ </span>Support</button>
           {/* first screen: one obvious action (the start sheet), so "Your body" steps back (phones: "Personalize" in the sheet) */}
           <button className={started ? 'primary' : 'ghost hdr yourbody'} onClick={() => setPanel('body')}>Your body</button>
@@ -1066,10 +1097,11 @@ export default function AppV4() {
               <button aria-pressed={mode === 'detailed'} onClick={() => setMode('detailed')}>Detailed</button>
             </div>
             {started && <button onClick={() => setCompare({})}><span aria-hidden="true">⇄ </span>Compare two foods</button>}
+            {started && <button onClick={() => setPanel('explore')}><span aria-hidden="true">✎ </span>Try it yourself: what if…?</button>}
             <button onClick={() => setPanel('method')}>How we know</button>
             <button onClick={() => setPanel('about')}>About · not medical advice</button>
             <button onClick={() => setPanel('support')}><span aria-hidden="true">♥ </span>Support</button>
-            <button onClick={() => setPanel('pro')}>Pro <small>coming soon</small></button>
+            <button onClick={() => setPanel('pro')}>Pro <small>data export</small></button>
           </nav>
         </>}
       </header>
@@ -1211,7 +1243,8 @@ export default function AppV4() {
           where={overlayRef.current?.where} onMore={() => setCalm(false)}
           eatenAt={profile.drinkAtMin} setEatenAt={(m) => setProfile({ ...profile, drinkAtMin: m })} noun={lower}
           portion={portion} onPortion={applyPortion} sizes={sizes} onRules={() => setPanel('colours')}
-          story={currentParts.length ? (part, open, toggle) => <StoryCard part={part} parts={currentParts} profile={profile} overMin={overEff} open={open} onToggle={toggle} onPersonalize={() => setPanel('you')} /> : undefined} />
+          story={currentParts.length ? (part, open, toggle) => <StoryCard part={part} parts={currentParts} profile={profile} overMin={overEff} open={open} onToggle={toggle} onPersonalize={() => setPanel('you')}
+            onExplore={() => setPanel('explore')} onGuess={() => setYdi({})} /> : undefined} pins={pins} />
       )}
       {started && mode === 'simple' && !calmNow && <StatusStrips systems={systems} minute={minute} onSeek={jump} clock={(m) => hhmm(profile.drinkAtMin + m)} />}
       {started && mode === 'simple' && !calmNow && (
@@ -1231,7 +1264,7 @@ export default function AppV4() {
       )}
 
       {started && mode === 'detailed' && <TimelineBar u={u} minute={minute} playing={playing} togglePlay={togglePlay} setU={(v) => { setU(v); setPlaying(false); }}
-        stages={PRODUCT.stages} stageIndex={stageIndex} jump={jump} toBed={toBed} bedLabel={hhmm(profile.bedtimeMin)} drinkAt={profile.drinkAtMin} />}
+        stages={PRODUCT.stages} stageIndex={stageIndex} jump={jump} toBed={toBed} bedLabel={hhmm(profile.bedtimeMin)} drinkAt={profile.drinkAtMin} pins={pins} />}
 
       {LEGACY_START && !started && bodyAsked && (
         <div className="start" role="dialog" aria-modal="true" aria-label="Choose what you ate or drank" ref={startBox} tabIndex={-1} data-autofocus>
@@ -1265,10 +1298,11 @@ export default function AppV4() {
         <div className="drawer-wrap center" onMouseDown={(e) => { if (e.target === e.currentTarget) setNotice(null); }}>
           <div ref={noticeBox} className="noticebox" role="alertdialog" aria-modal="true" aria-label={`${notice.name} is not ready yet`}>
             <h2>{notice.name} is still in research</h2>
-            <p>We only show numbers we can back with scientific studies, so {notice.name.toLowerCase()} isn’t ready yet. Espresso and cola are ready now.</p>
+            <p>We only show numbers we can back with scientific studies, so this one isn’t ready yet. The closest foods we do have:</p>
+            {/* phase P5 (AU-B6): no dead end, the three closest foods of the database (the same search as the search box) */}
             <div className="nbtns">
-              <button className="primary" autoFocus onClick={() => choose(CATALOG[0])}>Show espresso</button>
-              <button className="ghost" onClick={() => choose(CATALOG.find((c) => c.id === 'cola')!)}>Show cola</button>
+              {closestFoods(notice.name).map((x, i) => <button key={x.text} className={i ? 'ghost' : 'primary'} autoFocus={!i} onClick={() => { setNotice(null); chooseFood(x.parts); }}>{x.text}</button>)}
+              {!closestFoods(notice.name).length && <button className="primary" autoFocus onClick={() => choose(CATALOG[0])}>Show espresso</button>}
               <button className="ghost" onClick={() => setNotice(null)}>Back</button>
             </div>
           </div>
@@ -1278,7 +1312,8 @@ export default function AppV4() {
       {leftNote && !linkNote && <div className="linknote leftout" role="status">{leftNote}<button className="x" aria-label="Close" onClick={() => setLeftNote(null)}>×</button></div>}
       {linkNote && <div className="linknote" role="status">{linkNote}<button className="x" aria-label="Close" onClick={() => setLinkNote(null)}>×</button></div>}
       {compare && <Compare current={currentParts} overMin={overEff} profile={profile} initial={compare.with} onClose={() => setCompare(null)} onVideo={kitReady && canEncode() ? makeCompareVideo : undefined} voice={vidVoice} setVoice={setVidVoice} short={shortVid} setShort={setShortVid} platform={platform} setPlatform={setPlatform} onRight={setVsParts} />}
-      <Tour active={started && mode === 'simple' && !calmNow && !panel && !share} />
+      {ydi && started && currentParts.length > 0 && !share && <YouDrawIt parts={currentParts} profile={profile} overMin={overEff} shared={ydi.shared} onClose={closeYdi} onNone={noYdi}
+        onExplore={() => { closeYdi(); setPanel('explore'); }} onReveal={setYdiCode} />}
       {share?.state === 'rec' && <div className="recbadge" role="status">{voiceRec
         ? <>● {voiceRec.stage === 'load' ? (voiceCachedHere() ? 'Getting the voice ready…' : 'Downloading the voice (once)…') : 'Making the voiceover…'} {Math.round(voiceRec.frac * 100)}% · keep this tab open</>
         : <>● Making your video… {Math.round((canEncode() ? recPct : u) * 100)}%{(() => { const e = recT0.current && canEncode() ? etaText(etaSeconds(Math.round((recPct - recT0.current.f) * 1000), Math.round((1 - recT0.current.f) * 1000), performance.now() - recT0.current.t)) : ''; return e ? ` · ${e}` : ''; })()} · keep this tab open</>}
@@ -1352,8 +1387,11 @@ export default function AppV4() {
         <p className="note"><b className="g">Green:</b> fine, your body is working normally. <b className="y">Yellow:</b> mild stress that your body handles easily. <b className="r">Red:</b> high stress, a bigger swing that your body works harder to even out. These cut-offs are our own simple scale (level C), built on the official categories named below.</p>
         <ul className="rules">{systems.map((s) => <li key={s.key}><b>{s.label}</b><span>{s.rule}</span></li>)}</ul>
       </Drawer>
-      <Drawer open={panel === 'pro'} title="Inside 24h Pro" onClose={() => setPanel(null)}>
-        <Pro />
+      <Drawer open={panel === 'pro'} title="Pro: your data" onClose={() => setPanel(null)}>
+        <Pro parts={currentParts} profile={profile} overMin={overEff} />
+      </Drawer>
+      <Drawer open={panel === 'explore'} title="Try it yourself" onClose={() => setPanel(null)}>
+        <Explore parts={started ? currentParts : []} profile={profile} overMin={overEff} code={whatIf} onCode={setWhatIf} onGuess={() => { setPanel(null); setYdi({}); }} />
       </Drawer>
       <Drawer open={panel === 'support'} title="Support Inside 24h" onClose={() => setPanel(null)}>
         <Support />
@@ -1470,7 +1508,7 @@ function Readings({ you, sim, twin, profile, minute, onOpen, vitalClaims, name, 
           <span className="rv">{caf.toFixed(2)}<small>mg/L</small></span>
           <span className="rd">{Math.round(at(sim.body, minute))} mg in your body</span>
           <span className="rt" />
-          <Spark y={sim.conc} minute={minute} asleep={you.asleep} />
+          <Spark y={sim.conc} minute={minute} asleep={you.asleep} label="Caffeine in blood over 24 hours" unit="mg/L" />
         </button>
       )}
       {insulin && (
@@ -1479,7 +1517,7 @@ function Readings({ you, sim, twin, profile, minute, onOpen, vitalClaims, name, 
           <span className="rv">+{at(insulin, minute).toFixed(0)}<small>mU/L</small></span>
           <span className={`rd ${at(insulin, minute) >= 1 ? 'up' : ''}`}>{at(insulin, minute) >= 1 ? 'pancreas responding to sugar' : 'back to normal'}</span>
           <span className="rt" />
-          <Spark y={insulin} minute={minute} asleep={you.asleep} />
+          <Spark y={insulin} minute={minute} asleep={you.asleep} label="Insulin over 24 hours" unit="mU/L" />
         </button>
       )}
       {rows.map((r) => {
@@ -1497,11 +1535,17 @@ function Readings({ you, sim, twin, profile, minute, onOpen, vitalClaims, name, 
             <span className="rt">healthy {r.f(tw)}{tw2 !== null && `/${r.f(tw2)}`}</span>
             {/* vitals are stored in mg/dL whatever the display unit */}
             <RangeBar zone={ZONES[r.key]} value={now} />
-            <Spark y={r.y} t={r.t} minute={minute} asleep={you.asleep} warnAbove={r.key === 'glucose' ? 140 : undefined} />
+            <Spark y={r.y} t={r.t} minute={minute} asleep={you.asleep} warnAbove={r.key === 'glucose' ? 140 : undefined} label={`${r.label} over 24 hours`} unit={r.key === 'glucose' ? 'mg/dL' : r.unit} />
           </button>
         );
       })}
       <p className="rnote">Lines follow your body’s natural day and night. Blood sugar is a typical response, not personalized. Tap a reading to see why.</p>
+      {/* phase P5 (AU-B5): the same curves as a table (lazy) */}
+      <CurveTable clock={(m) => hhmm(profile.drinkAtMin + m)} series={[
+        ...(sim.doseMg >= 1 ? [{ label: 'Caffeine in blood', unit: 'mg/L', y: sim.conc, f: (v: number) => v.toFixed(2) }] : []),
+        ...(insulin ? [{ label: 'Insulin above baseline', unit: 'mU/L', y: insulin, f: (v: number) => v.toFixed(0) }] : []),
+        ...rows.map((r) => ({ label: r.key === 'bp' ? 'Systolic blood pressure' : r.label, unit: r.unit, y: r.y, f: r.f })),
+      ]} />
     </section>
   );
 }
@@ -1511,7 +1555,7 @@ const SPARK_XS = Array.from({ length: SN + 1 }, (_, i) => minutesFromU(i / SN));
 
 // The curve only depends on the data, so it is computed once per data change; each frame moves just the dot.
 let sparkId = 0;
-function Spark({ y, t, minute, asleep, warnAbove }: { y: Float64Array; t?: Float64Array; minute: number; asleep: Float64Array; warnAbove?: number }) {
+function Spark({ y, t, minute, asleep, warnAbove, label, unit }: { y: Float64Array; t?: Float64Array; minute: number; asleep: Float64Array; warnAbove?: number; /** phase P5: its SVG title */ label: string; unit: string }) {
   const [clip] = useState(() => `spk${sparkId++}`);
   const g = useMemo(() => {
     const ys = SPARK_XS.map((m) => at(y, m));
@@ -1526,10 +1570,13 @@ function Spark({ y, t, minute, asleep, warnAbove }: { y: Float64Array; t?: Float
     let start = -1;
     SPARK_XS.forEach((m, i) => { const s = at(asleep, m) > 0.5; if (s && start < 0) start = i; if ((!s || i === SN) && start >= 0) { night.push([start, i]); start = -1; } });
     const warnY = warnAbove !== undefined && warnAbove < hi ? Y(warnAbove) : null;
-    return { Y, you: p(ys), twin: !same && ts ? p(ts) : null, night, warnY };
+    return { Y, you: p(ys), twin: !same && ts ? p(ts) : null, night, warnY, lo: Math.min(...ys), hi: Math.max(...ys) };
   }, [y, t, asleep, warnAbove]);
   return (
+    // (phase P5, AU-B5: a title and a description; the button around it reads the value, the table below has every hour)
     <svg className="spark" viewBox={`0 0 ${SW} ${SH}`} preserveAspectRatio="none" aria-hidden="true">
+      <title>{label}</title>
+      <desc>{`From ${g.lo.toFixed(1)} to ${g.hi.toFixed(1)} ${unit} over the day; shaded: asleep; the dot is now.`}</desc>
       {g.night.map(([a, b]) => <rect key={a} x={(a / SN) * SW} width={((b - a) / SN) * SW} y={0} height={SH} className="night" />)}
       {g.twin && <path d={g.twin} className="tw" />}
       <path d={g.you} className="you ok" />
@@ -1545,8 +1592,8 @@ function Spark({ y, t, minute, asleep, warnAbove }: { y: Float64Array; t?: Float
 
 const TICKS: [number, string][] = [[0, '0'], [10, '10 min'], [60, '1 h'], [360, '6 h'], [1440, '24 h']];
 
-function TimelineBar({ u, minute, playing, togglePlay, setU, stages, stageIndex, jump, toBed, bedLabel, drinkAt }: {
-  stages: Stage[];
+function TimelineBar({ u, minute, playing, togglePlay, setU, stages, stageIndex, jump, toBed, bedLabel, drinkAt, pins }: {
+  stages: Stage[]; /** phase P5: the story's event pins */ pins?: ReactNode;
   u: number; minute: number; playing: boolean; togglePlay: () => void; setU: (v: number) => void;
   stageIndex: number; jump: (m: number) => void; toBed: number; bedLabel: string; drinkAt: number;
 }) {
@@ -1554,6 +1601,7 @@ function TimelineBar({ u, minute, playing, togglePlay, setU, stages, stageIndex,
     <footer className="timeline">
       <button className="play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
       <div className="track">
+        {pins}
         <div className="rail"><i style={{ width: `${u * 100}%` }} /></div>
         {stages.map((s, i) => (
           <button key={s.min} className={`mark ${i === stageIndex ? 'on' : ''} ${i < stageIndex ? 'past' : ''}`} style={{ left: `${uFromMinutes(s.min) * 100}%` }}
@@ -1585,7 +1633,7 @@ function LevelKey() {
 function About({ onMethod }: { onMethod: () => void }) {
   return (
     <div className="about">
-      <p><button className="link" onClick={() => window.dispatchEvent(new Event('i24-tour'))}>Show the quick guide again</button> · <button className="link" onClick={onMethod}>How we know: models, evidence levels, sources →</button></p>
+      <p><button className="link" onClick={() => window.dispatchEvent(new Event('i24-guess'))}>Guess a curve again</button> · <button className="link" onClick={onMethod}>How we know: models, evidence levels, sources →</button></p>
       <p><b>Inside 24h</b> shows what one food or drink does inside a body like yours, minute by minute for a whole day: where it goes, how much is where, and what it changes. It is free.</p>
       <h3>Not medical advice</h3>
       <p>This is an educational simulation of a typical healthy adult of your sex, age, height and weight, in your city. Real people differ a lot (the same meal can raise blood sugar twice as much in one person as in another). Do not use it to diagnose, treat, dose medicine, or decide whether you can drive. If you have diabetes, a heart, kidney or liver condition, are pregnant or take medication, ask your doctor.</p>
@@ -1621,6 +1669,10 @@ function Support() {
     </div>
   );
 }
+
+/** Phase P5 (AU-B6): the three closest foods of the database to a name (the search box's own ranking). */
+function closestFoods(name: string) { try { return suggest(name, 3).filter((x) => x.parts.length); } catch { return []; } }
+const YDI_SEEN = 'i24-ydi-seen'; // You Draw It shown once as the onboarding (this browser only)
 
 /** A link asked for a food we don't have: say so plainly and offer the closest foods we do have. */
 function MissNote({ text, onPick }: { text: string; onPick: (parts: Part[]) => void }) {

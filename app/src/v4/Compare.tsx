@@ -21,6 +21,7 @@ const LINE = ['#ffc83d', '#5cd3ff'];
 // (phase P3: the list lives in story/versus-curated.ts, next to the curated versus pages it also feeds)
 export { PAIRS } from './story/versus-curated';
 import { PAIRS } from './story/versus-curated';
+import './explore/explore.css'; // (phase P5: the chart's table, .xtable)
 
 function Column({ a, k, unit }: { a: Analysis; k: number; unit: Profile['glucoseUnit'] }) {
   return (
@@ -47,14 +48,26 @@ function SugarChart({ a, b, unit }: { a: Analysis; b: Analysis; unit: Profile['g
   return (
     <div className="cmpchart">
       <div className="ctl">Blood sugar in the first 4 hours (change from your usual level)</div>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-        aria-label={'Blood sugar in the first 4 hours. ' + [a, b].map((x) => `${x.name}: ${x.sugarPeak !== null && x.sugarPeak >= 0.3 ? 'peak ' : ''}${sugarPeakText(x.sugarPeak, unit)}`).join('; ')}>
+      {/* phase P5 (AU-B5): an SVG title and description, and the same curves as a table below */}
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-labelledby="cmpst cmpsd">
+        <title id="cmpst">Blood sugar in the first 4 hours</title>
+        <desc id="cmpsd">{[a, b].map((x) => `${x.name}: ${x.sugarPeak !== null && x.sugarPeak >= 0.3 ? 'peak ' : ''}${sugarPeakText(x.sugarPeak, unit)}`).join('; ')}. Change from your usual level.</desc>
         <line x1={0} x2={W} y1={Y(0)} y2={Y(0)} className="zero" />
         {lines.map((l, i) => l && <path key={i} d={path(l)} className="ln" style={{ stroke: LINE[i] }} />)}
       </svg>
       {/* hour marks as HTML: SVG text inside preserveAspectRatio="none" was squashed on phones (QA 2026-10-23) */}
       <div className="cmpticks" aria-hidden="true">{[60, 120, 180].map((m) => <span key={m} style={{ left: `${(m / T) * 100}%` }}>{m / 60} h</span>)}</div>
       {lines.some((l) => !l) && <div className="note">Foods and drinks without a measured glycemic index get no curve.</div>}
+      <details className="xtable cmptable">
+        <summary>Show as a table</summary>
+        <table>
+          <caption>Blood sugar change from your usual level ({unit})</caption>
+          <thead><tr><th scope="col">After</th>{[a, b].map((x, i) => <th key={i} scope="col">{x.name}</th>)}</tr></thead>
+          <tbody>{[0, 30, 60, 90, 120, 150, 180, 210, 240].map((m) => (
+            <tr key={m}><th scope="row">{m < 60 ? `${m} min` : `${m / 60} h`}</th>{lines.map((l, i) => <td key={i}>{l ? (unit === 'mg/dL' ? `${Math.round(l[m] * 18.016)}` : l[m].toFixed(1)) : 'not measured'}</td>)}</tr>
+          ))}</tbody>
+        </table>
+      </details>
     </div>
   );
 }

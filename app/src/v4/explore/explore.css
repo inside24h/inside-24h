@@ -1,0 +1,158 @@
+/* Phase P5: the explorables (You Draw It, event pins, what-if, best time, depth layers). A lazy stylesheet: it arrives
+   with their chunk. Every font size >= 12 px (the font floor, scripts/check-fonts.mjs); body text 13-14 px. */
+
+/* ---- a curve figure (Chart.tsx) ---- */
+.xchart { margin: 6px 0 0; }
+.xaxis { font: 12px var(--mono); color: var(--mute); margin-bottom: 4px; }
+.xbox { position: relative; height: 160px; border-left: 1px solid var(--line2); border-bottom: 1px solid var(--line2); }
+.xbox svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.xytop { position: absolute; top: -2px; left: 6px; font: 12px var(--mono); color: var(--mute); pointer-events: none; }
+.xgrid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.xband { fill: rgba(92, 211, 255, .16); stroke: none; }
+.xline { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.xghost { fill: none; stroke: #8fa3b8; stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; opacity: .85; }
+.xguess { fill: none; stroke: var(--caf); stroke-width: 2.5; stroke-dasharray: 2 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.xmark { stroke: var(--met); stroke-width: 1.5; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.xmarkl { position: absolute; top: 2px; transform: translateX(-50%); font: 12px var(--mono); color: var(--met); white-space: nowrap; pointer-events: none; }
+.xmark.xmarkg { stroke: #8fa3b8; }
+.xmarkl.xmarkg { top: 20px; color: #a9b8c8; }
+.xticks { position: relative; height: 18px; font: 12px var(--mono); color: var(--mute); }
+.xticks span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+.xticks span:first-child { transform: none; }
+.xtable { margin-top: 6px; font-size: 13px; }
+.xtable summary { cursor: pointer; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.xtable table { border-collapse: collapse; width: 100%; margin-top: 4px; }
+.xtable caption { text-align: left; color: var(--mute); padding-bottom: 4px; }
+.xtable th, .xtable td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); font-weight: 400; }
+.xtable thead th { color: var(--mute); }
+.xnote { font-size: 13px; color: var(--mute); margin: 6px 0; line-height: 1.45; }
+
+/* ---- You Draw It ---- */
+.ydi { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 45; max-width: 520px; margin: 0 auto;
+  max-height: calc(100% - 90px); overflow-y: auto; padding: 12px 14px 10px; border-radius: 16px; background: #0b1726; border: 1px solid var(--accent);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, .6), 0 0 0 4px rgba(92, 211, 255, .1); }
+.ydi .yhead { display: flex; justify-content: space-between; align-items: center; }
+.ydi .yhead b { font: 22px var(--display); }
+.ydi .x { width: 44px; height: 44px; border: 0; background: transparent; font-size: 22px; color: var(--mute); cursor: pointer; margin-right: -10px; }
+.ydi .yq { margin: 0; font-size: 15px; line-height: 1.35; }
+.ydi .ysub { margin: 2px 0 6px; font-size: 13px; color: var(--mute); }
+.ydraw { position: absolute; inset: 0; touch-action: none; cursor: crosshair; border-radius: 4px; background: rgba(255, 196, 107, .04); }
+.ydraw:focus-visible { outline-offset: 0; }
+.ydraw .yhint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 14px; color: var(--caf); pointer-events: none; white-space: nowrap; }
+.ydraw .ycol { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255, 196, 107, .35); pointer-events: none; display: none; }
+.ydraw:focus-visible .ycol { display: block; }
+.ydi .ybtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ydi .ybtns .primary, .ydi .ybtns .ghost { min-height: 44px; padding: 8px 16px; border-radius: 999px; }
+.ydi .ybtns .link { min-height: 44px; padding: 0 10px; }
+.ydi .yresult ul { margin: 6px 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.ydi .yresult p { margin: 4px 0; font-size: 14px; }
+.ydi .ynote { font-size: 13px !important; color: var(--mute); }
+.ylegend, .wlegend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--mute); margin: 4px 0; }
+.ylegend i, .wlegend i { display: inline-block; width: 18px; height: 0; margin-right: 4px; vertical-align: middle; }
+.lg-model { border-top: 3px solid var(--accent); }
+.lg-guess { border-top: 3px dotted var(--caf); }
+.lg-ghost { border-top: 2px dashed #8fa3b8; }
+.lg-band { height: 10px !important; background: rgba(92, 211, 255, .25); }
+
+/* ---- event pins on the slider ---- */
+.calmtrack, .timeline .track { position: relative; }
+.pins { position: absolute; left: 11px; right: 11px; bottom: calc(50% + 12px); height: 20px; pointer-events: none; z-index: 2; }
+.pin { position: absolute; bottom: 0; left: calc(var(--u) * 100%); transform: translateX(-50%); width: 20px; height: 20px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(180, 140, 255, .7); background: rgba(12, 21, 34, .88); color: #d9c8ff; font: 600 12px var(--mono); cursor: pointer; pointer-events: auto;
+  display: grid; place-items: center; }
+/* a 44 px wide touch box around the 20 px dot, grown sideways and down toward the slider, never up over the body */
+.pin::before { content: ''; position: absolute; left: -12px; right: -12px; top: 0; bottom: -12px; }
+.pin::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: 6px; background: rgba(180, 140, 255, .6); }
+.pin.on, .pin:hover { background: var(--met); color: #04070c; }
+.pinpop { position: absolute; left: -6px; right: -6px; bottom: 28px; pointer-events: auto; padding: 10px 12px; border-radius: 12px; background: #0f1b2c; border: 1px solid var(--met);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55); max-height: 46vh; overflow-y: auto; font-size: 14px; }
+.pinpop .x { position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: 0; background: transparent; color: var(--mute); font-size: 20px; cursor: pointer; }
+.pinev { padding-right: 34px; }
+.pinev + .pinev { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.pinev b { font-weight: 600; }
+.pinclock { font-family: var(--mono); color: var(--met); }
+.pinnum { color: var(--accent); }
+.pinrung { margin: 4px 0; color: #cfdbe8; line-height: 1.4; }
+.pinest { margin: 6px 0 0; font-size: 12px; color: var(--mute); }
+
+.v4.calmlay .pins { left: 28px; right: 28px; }
+.timeline .track .pins { left: 0; right: 0; bottom: calc(100% + 4px); }
+
+/* ---- depth layers ---- */
+.depth { margin-top: 6px; }
+.dtabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.dtabs button { min-height: 44px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-size: 13px; cursor: pointer; }
+.dtabs button[aria-pressed="true"] { background: var(--accent); color: #04070c; border-color: var(--accent); }
+.dbody { font-size: 14px; line-height: 1.45; }
+.dbody p { margin: 6px 0; }
+.dbody ul { margin: 4px 0; padding-left: 18px; }
+.dnum { color: var(--accent); }
+.dmute { color: var(--mute); font-size: 13px; }
+.dclaim em { display: block; color: var(--mute); font-size: 13px; }
+.dclaim a, .dsrc a { margin-left: 4px; }
+.dsrc { font-size: 13px; color: var(--mute); }
+.xexport { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.xexport .ghost { min-height: 44px; padding: 8px 14px; border-radius: 999px; }
+.xexport .xnote { flex-basis: 100%; }
+
+/* ---- the "Try it yourself" panel ---- */
+.explore { display: grid; gap: 6px; }
+.explore h3 { font: 22px var(--display); margin: 14px 0 4px; }
+.explore .xest { font-size: 13px; color: var(--mute); margin: 0; }
+.xguessbtn { justify-self: start; min-height: 44px; padding: 8px 16px; border-radius: 999px; }
+.xnums { list-style: none; margin: 0; padding: 0; }
+.xnums li { border-bottom: 1px solid var(--line); }
+.xnums summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.xnums summary b { color: var(--accent); font-weight: 500; text-align: right; }
+.xnums details[open] { padding-bottom: 8px; }
+
+/* what-if */
+.wlevers { display: grid; gap: 10px; }
+.wlever { display: grid; gap: 4px; }
+.wlab { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
+.wval { font: 14px var(--mono); color: var(--accent); }
+.wlever input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; }
+.wlever input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--p, 0%), rgba(140, 170, 210, .25) var(--p, 0%)); }
+.wlever input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 0 0 4px rgba(92, 211, 255, .35); }
+.wlever input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(140, 170, 210, .25); }
+.wlever input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 0; }
+.wseg { display: flex; flex-wrap: wrap; gap: 6px; }
+.wseg button { min-height: 44px; min-width: 44px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; font-size: 14px; cursor: pointer; }
+.wseg button[aria-pressed="true"] { background: var(--accent); color: #04070c; border-color: var(--accent); }
+.wseg button:disabled { opacity: .4; cursor: default; }
+.wsrc { font-size: 12px; color: var(--mute); }
+.wsrc .lv { width: 16px; height: 16px; vertical-align: -3px; }
+.wdiff h4 { margin: 8px 0 4px; font-size: 15px; }
+.wdiff ul { list-style: none; margin: 0; padding: 0; }
+.wdiff li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.wdiff li > span:first-child { color: var(--mute); flex: 1 1 100%; font-size: 13px; }
+.wdiff li.ch b { color: var(--accent); }
+.wdiff .link { min-height: 44px; }
+
+/* best-time heatmap */
+.besttime .blabel { display: inline-block; margin: 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); font-size: 12px; color: var(--mute); }
+.besttime .bttl { margin: 6px 0; font-size: 14px; }
+.bgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.bgrid .bcell { min-width: 0; margin: 0; }
+.bcell { min-height: 44px; border-radius: 8px; border: 1px solid transparent; font: 13px var(--mono); color: #04070c; cursor: pointer; padding: 0; }
+.bcell.t0 { background: #3ddc84; } .bcell.t1 { background: #b8e05a; } .bcell.t2 { background: #ffc83d; } .bcell.t3 { background: #ff7a5a; }
+.bcell.asleep { background: repeating-linear-gradient(45deg, #1b2636, #1b2636 4px, #243246 4px, #243246 8px); color: var(--mute); }
+.bcell.bnow { box-shadow: inset 0 0 0 2px #fff; }
+.bcell[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.besttime .bsel { margin: 8px 0 4px; font-size: 14px; min-height: 42px; }
+.blegend { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; font-size: 13px; color: var(--mute); }
+.blegend .bcell { display: inline-block; width: 14px; min-height: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border-radius: 3px; cursor: default; }
+
+@media (max-width: 720px) {
+  .ydi { left: 8px; right: 8px; padding: 10px 12px 8px; }
+  .xbox { height: 150px; }
+}
+
+/* phones (the calm sheet): the pins live inside the slider's own 44 px row, just above the rail, so they never cover the
+   body (check:mobile's uncovered-body floor) nor the middle of the slider; a 44 x 21 px touch box each */
+@media (max-width: 720px) {
+  .calmtrack .pins { bottom: calc(50% + 5px); height: 17px; }
+  .calmtrack .pin { width: 17px; height: 17px; font-size: 12px; line-height: 1; }
+  .calmtrack .pin::before { left: -14px; right: -14px; top: 0; bottom: -4px; }
+  .calmtrack .pin::after { height: 3px; }
+}

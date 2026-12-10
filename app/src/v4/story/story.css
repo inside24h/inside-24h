@@ -46,3 +46,6 @@
 .bsmethod table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 12px; }
 .bsmethod th, .bsmethod td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .bsmethod th { font: 12px var(--mono); color: var(--mute); font-weight: 400; }
+/* phase P5: the card's way into "Try it yourself" and You Draw It */
+.storyexplore { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; }
+.storyexplore button { min-height: 44px; padding: 8px 14px; border-radius: 999px; }

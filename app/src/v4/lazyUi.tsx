@@ -14,6 +14,10 @@ import type { StoryCard as StoryCardT } from './story/StoryCard';
 import type { BodyScoreMethod as BodyScoreMethodT } from './story/BodyScoreMethod';
 import type { StoryPanel as StoryPanelT } from './StoryPanel';
 import type { Passport as PassportT } from './Passport';
+import type { YouDrawIt as YouDrawItT } from './explore/YouDrawIt';
+import type { EventPins as EventPinsT } from './explore/EventPins';
+import type { Explore as ExploreT } from './explore/Explore';
+import type { CurveTable as CurveTableT } from './explore/CurveTable';
 
 const loaders = {
   Compare: () => import('./Compare').then((m) => ({ default: m.Compare })),
@@ -29,6 +33,11 @@ const loaders = {
   // phase P3 (first-load diet): the detail panels shown once a food is open
   StoryPanel: () => import('./StoryPanel').then((m) => ({ default: m.StoryPanel })),
   Passport: () => import('./Passport').then((m) => ({ default: m.Passport })),
+  // phase P5: the explorables (You Draw It, the pins on the slider, the "Try it yourself" panel)
+  YouDrawIt: () => import('./explore/YouDrawIt').then((m) => ({ default: m.YouDrawIt })),
+  EventPins: () => import('./explore/EventPins').then((m) => ({ default: m.EventPins })),
+  Explore: () => import('./explore/Explore').then((m) => ({ default: m.Explore })),
+  CurveTable: () => import('./explore/CurveTable').then((m) => ({ default: m.CurveTable })),
 };
 
 function onDemand<C extends (props: never) => unknown>(load: () => Promise<{ default: C }>) {
@@ -48,6 +57,10 @@ export const StoryCard = onDemand<typeof StoryCardT>(loaders.StoryCard);
 export const BodyScoreMethod = onDemand<typeof BodyScoreMethodT>(loaders.BodyScoreMethod);
 export const StoryPanel = onDemand<typeof StoryPanelT>(loaders.StoryPanel);
 export const Passport = onDemand<typeof PassportT>(loaders.Passport);
+export const YouDrawIt = onDemand<typeof YouDrawItT>(loaders.YouDrawIt);
+export const EventPins = onDemand<typeof EventPinsT>(loaders.EventPins);
+export const Explore = onDemand<typeof ExploreT>(loaders.Explore);
+export const CurveTable = onDemand<typeof CurveTableT>(loaders.CurveTable);
 
 /** Fetch every on-demand part in the background (call when idle). */
 export function prefetchUi() {

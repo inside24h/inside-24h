@@ -10,7 +10,7 @@ import { cleanPace, mealCode, mealFromCode } from './food/meal';
 export type View = 'simple' | 'full' | 'detailed';
 export const PORTIONS = [0.5, 1, 2, 3] as const;
 /** Keys this module owns; any other key in the hash (dose, city, QA keys…) is passed through untouched. */
-const OWN = ['q', 'm', 'p', 'n', 't', 'view', 'vs', 'compare', 'v', 's', 'add', 'on', 'over'];
+const OWN = ['q', 'm', 'p', 'n', 't', 'view', 'vs', 'compare', 'v', 's', 'add', 'on', 'over', 'g', 'w'];
 /** Old keys that describe a stale UI state and are dropped as soon as the app writes its own hash. */
 const DROP = ['organ', 'panel'];
 
@@ -29,6 +29,10 @@ export interface Link {
   on?: string;     // builder parts: #q=pizza&on=base+ham+mushrooms
   // 2026-10-19 PACING: "Over how long?" in minutes, #q=beer&n=3&over=2h (0 / absent = all at once, as every older link)
   over?: number;
+  // phase P5: the explorables. g = a You Draw It guess shown revealed (24 base-36 digits, story/drawable.ts guessCode);
+  // w = a what-if state, opening "Try it yourself" (lever codes, story/twists.ts leverCode: "d960_b1380")
+  g?: string;
+  w?: string;
 }
 
 /** "3h", "180m", "180" → one of the offered paces (0 · 60 · 120 · 180 · 240 min); anything else = all at once. */
@@ -75,8 +79,18 @@ export function readLink(hash: string): Link {
     add: h.get('add')?.trim() || undefined,
     on: h.get('on')?.trim() || undefined,
     over: parsePace(h.get('over')) || undefined,
+    g: cleanGuess(h.get('g')),
+    w: cleanWhatIf(h.get('w')),
   };
 }
+/** A guess code: exactly 24 base-36 digits, else none. */
+export const cleanGuess = (s: string | null | undefined) => (s && /^[0-9a-z]{24}$/.test(s.trim()) ? s.trim() : undefined);
+/** A what-if code: letter + number tokens joined by "_" ("d960_b1380_n0.5"), at most 8; else none (each value is checked
+ *  again against its lever by story/twists.ts leverState). */
+export const cleanWhatIf = (s: string | null | undefined) => {
+  const t = s?.trim();
+  return t !== undefined && /^[a-z]-?\d+(?:\.\d+)?(?:_[a-z]-?\d+(?:\.\d+)?){0,7}$/.test(t) ? t : t === '' ? '' : undefined;
+};
 
 /** Builds "#q=…&n=…&t=…&view=…&vs=…" (defaults left out). `prev` = the current hash, whose other keys are kept. */
 export function writeLink(l: Partial<Link>, prev = ''): string {
@@ -89,6 +103,8 @@ export function writeLink(l: Partial<Link>, prev = ''): string {
   if (l.t !== undefined && l.t !== null) out.set('t', formatTime(l.t));
   if (l.view && l.view !== 'simple') out.set('view', l.view);
   if (l.vs) out.set('vs', l.vs);
+  if (l.g && cleanGuess(l.g)) out.set('g', l.g);
+  if (l.w !== undefined && cleanWhatIf(l.w) !== undefined) out.set('w', l.w);
   new URLSearchParams(prev.replace(/^#/, '')).forEach((val, key) => { if (!OWN.includes(key) && !DROP.includes(key) && !out.has(key)) out.set(key, val); });
   const s = out.toString();
   return s ? `#${s}` : '';

@@ -10,6 +10,11 @@
 //     line) fully on screen, not clipped and not covered, without scrolling or tapping.
 // Then the same page with WebGL switched off must show the 2D body (C11) with a friendly message, and the first
 // screen (nothing chosen yet) must not overflow and must keep its search, tiles and menu reachable.
+// Phase P5: the explorable screens too (--explore-food=coffee): You Draw It as the first-visit onboarding (drawn with
+// touch, then revealed), the event pins on the slider (one opened), and "Try it yourself" (#w=: a what-if change with
+// its ghost curve, the best-time heatmap, a number's depth layers). Each must fit the screen without sideways scroll,
+// with no text under 12 px and every control in it at least 44 px. The other screens are measured as a returning
+// visitor (You Draw It already seen), so the onboarding does not cover them.
 // Screenshots go to --out (default: a temp folder). One headless browser at a time (Playwright's chrome-headless-shell,
 // or Edge, with its own throwaway profile; the user's Chrome is never touched); it is killed at the end.
 // Exit code 1 when a check fails (unless --no-strict).
@@ -23,6 +28,7 @@ const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k
 const SITE = path.resolve(arg('site', '../site'));
 const OUT = path.resolve(arg('out', path.join(os.tmpdir(), 'i24-mobile-check')));
 const FOOD = arg('food', 'cola');
+const XFOOD = arg('explore-food', 'coffee'); // phase P5: a food whose what-if has sliders and a best-time heatmap
 const STRICT = !process.argv.includes('--no-strict');
 const MIN_SHARE = 0.55, MIN_TAP = 44, MIN_NUMS = 4;
 const SIZES = [[360, 740], [390, 844], [430, 932]];
@@ -166,7 +172,8 @@ const MEASURE = (mode) => `(() => {
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !!hit && (hit === e || e.contains(hit) || hit.contains(e));
   }).map((e) => e.dataset.sn + '=' + e.textContent);
-  return { W, H, share, clear, covered, docW, wide, controls, msg, nums, started: !!document.querySelector('.calmbar, .moments') };
+  const pins = [...document.querySelectorAll('.pins .pin')].filter(vis).length; // phase P5: the story's events on the slider
+  return { W, H, share, clear, covered, docW, wide, controls, msg, nums, pins, started: !!document.querySelector('.calmbar, .moments') };
 })()`;
 
 async function shot(page, file) {
@@ -182,6 +189,8 @@ async function run(w, h, mode) {
   // the "Personalize" prompt and the gesture hint are first-visit extras: measured as a first visit
   // no WebGL: getContext('webgl') gives null; I24_KEEP_API=1 keeps window.WebGLRenderingContext (the 3D part then fails
   // while starting, the other path to the 2D body)
+  // phase P5: a returning visitor (You Draw It, the first-visit onboarding, has its own screens below)
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('i24-ydi-seen', '1'); } catch {}" });
   if (mode === 'nogl') await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/i.test(t) ? null : g.call(this, t, ...a); }; ${process.env.I24_KEEP_API ? '' : 'try { delete window.WebGLRenderingContext; delete window.WebGL2RenderingContext; } catch {}'} })();` });
   await page.send('Page.navigate', { url: mode === 'cold' ? BASE : `${BASE}#q=${encodeURIComponent(FOOD)}` });
   const sel = mode === 'nogl' ? '.stage .body2d svg' : mode === 'cold' ? '.startsheet input' : '.stage canvas';
@@ -193,8 +202,103 @@ async function run(w, h, mode) {
   if (process.env.I24_EVAL) console.log(`[${w}x${h} ${mode}]`, await page.evaluate(process.env.I24_EVAL).catch((e) => e.message)); // debugging aid
   const m = await page.evaluate(MEASURE(mode));
   await shot(page, `${w}x${h}-${mode}.png`);
+  // phase P5: open the first event pin (the clock jumps there, its ladder rung and depth layers open above the slider)
+  if (mode === 'gl' && m.pins) {
+    await page.evaluate("document.querySelector('.pins .pin')?.click()");
+    await wait(1200);
+    m.pinpop = await page.evaluate(EXPLORE_MEASURE('.pinpop'));
+    await shot(page, `${w}x${h}-pins.png`);
+  }
   await page.close();
   return m;
+}
+
+// ---- phase P5: the explorable screens ----
+/** Inside `root`: on screen without sideways scroll, no text under 12 px, every visible control >= 44 px. */
+const EXPLORE_MEASURE = (root, opts = {}) => `(() => {
+  const W = innerWidth, H = innerHeight, el = document.querySelector(${JSON.stringify(root)});
+  if (!el) return { found: false };
+  const vis = (e) => { const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && e.getClientRects().length > 0; };
+  const r = el.getBoundingClientRect();
+  const small = [...el.querySelectorAll('*')].filter((e) => vis(e) && !e.closest('svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+    .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 12).slice(0, 6).map((e) => (e.className || e.tagName) + ' ' + getComputedStyle(e).fontSize);
+  const wide = [...el.querySelectorAll('*')].filter((e) => vis(e) && !e.closest('svg')).filter((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && (q.right > W + 1 || q.left < -1); })
+    .slice(0, 6).map((e) => (e.className || e.tagName).toString().slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().right));
+  const tiny = [...el.querySelectorAll('button, input, summary, [role=slider]')].filter(vis).filter((e) => !e.closest('.blegend'))
+    .map((e) => { const q = e.getBoundingClientRect(); const h = e.type === 'range' ? Math.max(q.height, e.parentElement.getBoundingClientRect().height) : q.height; return [e, q.width, h]; })
+    .filter(([e, w, h]) => h < ${MIN_TAP} - 0.5 || (w < ${MIN_TAP} - 0.5 && e.tagName !== 'SUMMARY' && e.type !== 'range'))
+    .slice(0, 6).map(([e, w, h]) => (e.getAttribute('aria-label') || e.textContent || e.className || e.tagName).toString().trim().slice(0, 24) + ' ' + Math.round(w) + 'x' + Math.round(h));
+  return { found: true, inView: ${opts.scrolls ? 'true' : 'r.top >= -1 && r.bottom <= H + 1'} && r.left >= -1 && r.right <= W + 1, docW: document.documentElement.scrollWidth, W, small, wide, tiny,
+    ghost: !!document.querySelector('.whatif .xghost'), reveal: !!document.querySelector('.ydi .yresult'), cells: document.querySelectorAll('.bgrid .bcell').length };
+})()`;
+const until = async (page, expr, ms = 15000) => { for (let t = 0; t < ms; t += 250) { if (await page.evaluate(expr).catch(() => false)) return true; await wait(250); } return false; };
+async function newPhone(w, h, seen) {
+  const page = await openPage();
+  await page.send('Page.enable'); await page.send('Runtime.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true, screenWidth: w, screenHeight: h });
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  // (the browser profile is shared by every page of this run: a first visit forgets the flag and the guesses of the others)
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: seen ? "try { localStorage.setItem('i24-ydi-seen', '1'); } catch {}" : "try { localStorage.removeItem('i24-ydi-seen'); localStorage.removeItem('i24-guesses'); } catch {}" });
+  return page;
+}
+async function runExplore(w, h) {
+  const out = {};
+  // You Draw It: the first visit's onboarding on the first food; draw a guess with a finger, then reveal
+  let page = await newPhone(w, h, false);
+  await page.send('Page.navigate', { url: `${BASE}#q=${encodeURIComponent(XFOOD)}` });
+  out.ydiShown = await until(page, "!!document.querySelector('.ydi .ydraw')", 25000);
+  if (out.ydiShown) {
+    await wait(600);
+    out.ydi = await page.evaluate(EXPLORE_MEASURE('.ydi'));
+    await shot(page, `${w}x${h}-ydi-draw.png`);
+    const box = await page.evaluate("(() => { const r = document.querySelector('.ydi .ydraw').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()");
+    const pt = (f, v) => ({ x: box.x + f * box.w, y: box.y + (1 - v) * box.h });
+    const path = Array.from({ length: 21 }, (_, i) => i / 20).map((f) => pt(Math.max(0.03, f), f < 0.15 ? f / 0.15 * 0.8 : Math.max(0.02, 0.8 * Math.exp(-(f - 0.15) * 3))));
+    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [path[0]] });
+    for (const p of path.slice(1)) { await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); await wait(16); }
+    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await wait(300);
+    out.drawn = await page.evaluate("!!document.querySelector('.ydi .xguess')");
+    await shot(page, `${w}x${h}-ydi-drawn.png`);
+    await page.evaluate("document.querySelector('.ydi .ybtns .primary')?.click()");
+    await until(page, "!!document.querySelector('.ydi .yresult')", 5000);
+    await wait(500);
+    out.reveal = await page.evaluate(EXPLORE_MEASURE('.ydi'));
+    await shot(page, `${w}x${h}-ydi-reveal.png`);
+  }
+  await page.close();
+  // "Try it yourself" from a link (#w=): a what-if change and its ghost, the heatmap, a depth layer
+  page = await newPhone(w, h, true);
+  await page.send('Page.navigate', { url: `${BASE}#q=${encodeURIComponent(XFOOD)}&w=` });
+  out.explore = (await until(page, "!!document.querySelector('.explore .wlevers')", 25000)) ? await page.evaluate(EXPLORE_MEASURE('.explore', { scrolls: true })) : { found: false };
+  if (out.explore.found) {
+    await shot(page, `${w}x${h}-explore.png`);
+    await page.evaluate(`(() => {
+      const r = document.querySelector('.whatif input[type=range]');
+      if (r) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(r, String(+r.max - 3 * +r.step)); r.dispatchEvent(new Event('input', { bubbles: true })); return; }
+      document.querySelector('.whatif .wseg button[aria-pressed=false]:not(:disabled)')?.click();
+    })()`);
+    out.ghost = await until(page, "!!document.querySelector('.whatif .xghost')", 5000);
+    await page.evaluate("document.querySelector('.whatif .wchart')?.scrollIntoView({ block: 'start' })");
+    await wait(400);
+    await shot(page, `${w}x${h}-whatif-ghost.png`);
+    await page.evaluate("document.querySelector('.whatif .wdiff')?.scrollIntoView({ block: 'center' })");
+    await wait(300);
+    await shot(page, `${w}x${h}-whatif-diff.png`);
+    if (await page.evaluate("!!document.querySelector('.besttime')")) {
+      await page.evaluate("document.querySelector('.besttime .bgrid button:nth-child(16)')?.click(); document.querySelector('.besttime')?.scrollIntoView({ block: 'start' })");
+      await wait(400);
+      await shot(page, `${w}x${h}-besttime.png`);
+    }
+    await page.evaluate("(() => { const d = document.querySelector('.xnums details'); if (!d) return; d.open = true; d.scrollIntoView({ block: 'start' }); })()");
+    await wait(300);
+    await page.evaluate("[...document.querySelectorAll('.xnums details[open] .dtabs button')].find((b) => b.textContent === 'Science')?.click()");
+    await wait(400);
+    await shot(page, `${w}x${h}-depth.png`);
+    out.explore2 = await page.evaluate(EXPLORE_MEASURE('.explore', { scrolls: true }));
+  }
+  await page.close();
+  return out;
 }
 
 // Phase P3: the static pages (a food page, a versus page) at the same phone sizes: no sideways scroll, the heading and
@@ -224,6 +328,15 @@ async function runPage(w, h, url) {
 
 const fails = [];
 const pct = (x) => `${(100 * x).toFixed(1)} %`;
+/** Phase P5: print and judge one explorable measurement. */
+function explain(tag, e) {
+  if (!e?.found) { console.log(`${tag}: MISSING`); fails.push(`${tag}: missing`); return; }
+  console.log(`${tag}: ${e.inView ? 'fits the screen' : 'DOES NOT FIT'}; page width ${e.docW}${e.cells ? `; heatmap cells ${e.cells}` : ''}${e.small.length ? `; under 12 px: ${e.small.join(', ')}` : ''}${e.wide.length ? `; sticks out: ${e.wide.join(', ')}` : ''}${e.tiny.length ? `; under 44 px: ${e.tiny.join(', ')}` : ''}`);
+  if (!e.inView) fails.push(`${tag}: does not fit the screen`);
+  if (e.docW > e.W + 1 || e.wide.length) fails.push(`${tag}: sideways overflow ${e.wide.join(', ')}`);
+  if (e.small.length) fails.push(`${tag}: text under 12 px: ${e.small.join(', ')}`);
+  if (e.tiny.length) fails.push(`${tag}: controls under ${MIN_TAP} px: ${e.tiny.join(', ')}`);
+}
 try {
   for (const url of PAGES) for (const [w, h] of SIZES) {
     const m = await runPage(w, h, url), tag = `${w}x${h} page ${url}`;
@@ -241,7 +354,7 @@ try {
       const m = await run(w, h, mode);
       const tag = `${w}x${h} ${mode}`;
       console.log(`${tag}${w > 720 ? ' (desktop, information only: mouse-sized controls are fine here)' : ''}: body ${pct(m.share)} of the screen, uncovered ${pct(m.clear)}${m.covered.length ? ` (covered by: ${m.covered.join(', ')})` : ''}; page width ${m.docW}${m.msg ? `; message: "${m.msg}"` : ''}`);
-      if (mode !== 'cold') console.log(`    numbers above the fold: ${m.nums.length} (${m.nums.join(', ')})`);
+      if (mode !== 'cold') console.log(`    numbers above the fold: ${m.nums.length} (${m.nums.join(', ')}); event pins on the slider: ${m.pins}`);
       for (const c of m.controls) console.log(`    ${c.found ? `${c.big ? 'ok ' : 'SMALL'} ${c.label} ${c.w}x${c.h}${c.onScreen ? '' : ' OFF-SCREEN'}${c.reachable ? '' : ' COVERED'}` : `${c.req ? 'MISSING' : '(none)'} ${c.label}`}`);
       if (w > 720) continue; // desktop: information only
       if (mode !== 'cold' && !m.started) fails.push(`${tag}: the simulation did not start`);
@@ -257,6 +370,24 @@ try {
       }
       if (mode === 'nogl' && !m.msg) fails.push(`${tag}: no friendly 2D-fallback message`);
       if (mode !== 'cold' && m.nums.length < MIN_NUMS) fails.push(`${tag}: only ${m.nums.length} of the food's own numbers above the fold (< ${MIN_NUMS})`);
+      if (mode !== 'cold' && !m.pins) fails.push(`${tag}: no event pins on the slider`);
+      if (m.pinpop) explain(`${tag} opened pin`, m.pinpop);
+    }
+    if (w > 720) continue;
+    // phase P5: the explorable screens
+    const x = await runExplore(w, h), tag = `${w}x${h} explore ${XFOOD}`;
+    if (!x.ydiShown) fails.push(`${tag}: You Draw It did not open as the first-visit onboarding`);
+    else {
+      explain(`${tag} You Draw It`, x.ydi);
+      if (!x.drawn) fails.push(`${tag}: drawing with a finger left no guess line`);
+      explain(`${tag} You Draw It revealed`, x.reveal);
+      if (!x.reveal?.reveal) fails.push(`${tag}: "Show me" did not reveal the curve`);
+    }
+    explain(`${tag} Try it yourself`, x.explore);
+    if (x.explore.found) {
+      if (!x.ghost) fails.push(`${tag}: a what-if change left no ghost curve`);
+      if (!x.explore2?.cells) fails.push(`${tag}: no best-time heatmap`);
+      explain(`${tag} Try it yourself, depth open`, x.explore2);
     }
   }
 } finally { cleanup(); }

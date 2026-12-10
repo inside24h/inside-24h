@@ -201,3 +201,14 @@ describe('page addresses', () => {
     for (const p of ['/', '/food/', '/food/no-such-food/', '/method/', '/compare/cola/', '/food/constructor/', '/food/__proto__/']) expect(pathHash(p)).toBeNull();
   });
 });
+describe('phase P5: the explorables in the link', () => {
+  it('g = a You Draw It guess, w = a what-if state: written, read back, junk dropped', () => {
+    const g = '0123456789abcdefghijklmn';
+    const h = writeLink({ q: 'coffee', g, w: 'd960_b1380_m2' });
+    expect(readLink(h)).toMatchObject({ g, w: 'd960_b1380_m2' });
+    expect(readLink('#q=coffee&g=0123&w=d960_zz').g).toBeUndefined();
+    expect(readLink('#q=coffee&g=0123&w=d960_zz').w).toBeUndefined();
+    expect(readLink('#q=coffee&w=').w).toBe(''); // (an empty what-if: the panel open, nothing changed yet)
+    expect(writeLink({ q: 'coffee' }, `#g=${g}&w=d960&dose=2`)).toBe('#q=coffee&dose=2'); // closed: gone; other keys kept
+  });
+});

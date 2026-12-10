@@ -15,7 +15,7 @@ const SHORT: Record<System['key'], string> = SHORT_LABEL; // "Blood sugar", not 
 const WORD = ['fine', 'mild stress', 'high stress'];
 const PORTIONS = [0.5, 1, 2, 3].map((f) => ({ k: String(f), label: `${f === 0.5 ? '½' : f}×`, mult: f, aria: `${f === 0.5 ? 'Half' : f === 1 ? 'One' : f === 2 ? 'Two' : 'Three'} ${f === 1 ? 'serving' : f === 0.5 ? 'a serving' : 'servings'}` }));
 
-export function CalmBar({ title, text, clock, since, playing, onPlay, u, setU, systems, minute, where, onMore, eatenAt, setEatenAt, noun, portion, onPortion, onRules, sizes, story }: {
+export function CalmBar({ title, text, clock, since, playing, onPlay, u, setU, systems, minute, where, onMore, eatenAt, setEatenAt, noun, portion, onPortion, onRules, sizes, story, pins }: {
   title: string; text: string; clock: string; since: string; playing: boolean; onPlay: () => void;
   u: number; setU: (v: number) => void; systems: System[]; minute: number; where?: string; onMore: () => void;
   eatenAt: number; setEatenAt: (min: number) => void; noun: string;
@@ -24,6 +24,7 @@ export function CalmBar({ title, text, clock, since, playing, onPlay, u, setU, s
   /** opens "How the colours work" */ onRules?: () => void;
   /** phase P1: the Story card (lazy): its numbers line under the title, and the whole card while "More" is open */
   story?: (part: 'strip' | 'card', open: boolean, toggle: () => void) => ReactNode;
+  /** phase P5: the story's events as pins on the slider (lazy, explore/EventPins.tsx) */ pins?: ReactNode;
 }) {
   const [open, setOpen] = useState<System['key'] | null>(null);
   const [more, setMore] = useState(false); // phones: the whole sentence and "Right now" (the sheet grows, the body shrinks)
@@ -56,6 +57,7 @@ export function CalmBar({ title, text, clock, since, playing, onPlay, u, setU, s
       <div className="calmctl">
         <button className="play" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play the day'}>{playing ? '❚❚' : '▶'}</button>
         <div className="calmtrack">
+          {pins}
           <input type="range" min={0} max={1000} value={Math.round(u * 1000)} aria-label="Time since you had it" style={{ ['--p' as string]: `${u * 100}%` }}
             aria-valuetext={since} onChange={(e) => setU(+e.target.value / 1000)} />
         </div>
