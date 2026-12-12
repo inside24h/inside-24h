@@ -340,7 +340,11 @@ function guessFor0(c: SpineIn, key: string, question: string, seed: number): Spi
   // (a solid's reveal says its first bite, a drink's its first sip, category matrix "a drink line")
   if (key === 'bloodMin') return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim: `In your blood ${opts[g.answer]} after the first ${isDrinkSpine(c) ? 'sip' : 'bite'}.`, grade: n.grade };
   const claim = cafLeft >= 1 ? `About ${truth} h for ${c.story.body.label}; ${cafLeft} mg caffeine: still in you.` : key === 'alcoholGoneMin' ? `About ${truth} h for ${c.story.body.label}.` : f.claim(said, truth, c.bed);
-  return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim, grade: n.grade };
+  // (phase P2b, telemetry "card repeats title": a reveal whose words are nearly all its question's or headline's, "4 g of
+  // protein." under "4 g of fat: how much protein?", says what it is per: the answer never reads as the question again)
+  const echo = (l: string) => [question, c.hook.line1, c.hook.line2].some((h) => !!h && nearSame(l, h));
+  const claim1 = echo(claim) && /^\d/.test(claim) && !echo(`Per serving: ${claim}`) ? `Per serving: ${claim}` : claim;
+  return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim: claim1, grade: n.grade };
 }
 
 /** The hook (its question), the guess and the reveal. A hook that asks a question one number answers keeps it, and that
@@ -1093,6 +1097,12 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     if (st.text === l) st.text = y;
     return y;
   });
+  // (phase P2b, telemetry "card repeats title": a first moment left with no card would have the planner read its text
+  // again, "1 medium sweet potato." under the headline "1 medium sweet potato: 115 kcal.": it says the serving's grams)
+  for (const st of res) if (st.min === 0 && !st.lines?.length && (s.numbers.grams?.value ?? 0) > 0) {
+    const l0 = `${s.numbers.grams.text} in one serving.`;
+    if (![sp.hook.line1, sp.hook.line2].some((h) => !!h && (nearSame(l0, h) || h.includes(s.numbers.grams.text)))) { st.lines = [l0]; lines[l0] = { kind: 'ladder', keys: ['grams'], grade: gradeOf(s, ['grams']), own: true }; }
+  }
   sp.lines = lines;
   sp.pins = pinsOf(c, b);
   b.shownLines = res.flatMap((st) => st.lines ?? []);

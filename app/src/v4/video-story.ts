@@ -22,7 +22,7 @@ import { clock12, storyOf } from './story/foodStory';
 export const LIVE_TITLE = 'Right now';
 import { BAC_LULL_TITLE, bacTrendAt, bacPlain, cardNamed, DEFAULT_BAC_BODY, dominantAt, placeOfCard, SEG_FOCUS_V, inText, mainGauge, presentAt, sugarPlain, TG_GAUGE, SUGAR_CLAIM, sugarClaimTrue, takenUpAt, urinePeak, whereCard, whereGauge, type BuiltLike } from './video-body';
 import { perceivedRuns, quietFrame, REGION, regionMaxS, seenOf } from './video-cam';
-import { perceivedOf, sceneOf, teleNumsOf } from './video-telemetry';
+import { holdsAnswer, perceivedOf, sceneOf, teleNumsOf } from './video-telemetry';
 import { at as atMin } from '../science/espressoSim';
 import { ANY_GL } from '../science/alcoholClock';
 import { worstMoment } from './status';
@@ -833,6 +833,12 @@ export function spineFor(x: Analysis, hook: Hook, name: string, p: Profile, cut:
   const sp = spineOf({ ...base, endLines: [end.after24.big, end.after24.small, end.hero?.big ?? '', end.hero?.small ?? ''] });
   return { sp, base: { ...base, hook: sp.hook }, end };
 }
+/** Phase P2b (M1, telemetry "spoiler"): a lull before the guess's answer happens never reads that answer, "4.9 g still
+ *  in your gut" before "5 g of fiber" is revealed: it then says nothing of its own (the planner's lull rules apply). */
+function noSpoil<T extends { text: string }>(spine: Spine, f: (m: number) => T | null): (m: number) => T | null {
+  const a = spine.answer;
+  return a ? (m) => { const r = f(m); return r && m < a.min && holdsAnswer(r.text, a) ? null : r; } : f;
+}
 /** Phase P2: `spine` (video-segments spineOf / spineStops): the v5 spine is laid on the plan (video-plan withSpine): the
  *  reveal, the number's hit, and the item's own numbers on the lulls in place of the v4 counters. */
 export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { min: number; title: string; focus?: string | null }[], built?: BuiltLike, spine?: Spine): Plan {
@@ -937,13 +943,13 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
   // alcohol the lull says where the blood alcohol is going, video-body bacTrendAt; kcal only when the hook asks about them)
   const bac = (built as { bac?: ArrayLike<number> } | undefined)?.bac;
   // (phase P2: the v5 spine: a lull says one of the item's own numbers, else the live curve's value, never a counter)
-  if (built && spine) return withSpine(placesOnScreen(plan, built), spine, (m) => { const g = mainGauge(built, Math.min(1440, m), 0, 'mmol/L', !!built.effects.glucoseMgDl); if (g && !g.warn && /\d/.test(`${g.big} ${g.small}`) && !(spine.guess?.key === 'caffeineAtBedMg' && /mg caffeine/.test(g.big)) /* (phase P2b, M1: the caffeine reading near bedtime is the guess's answer) */) return { title: LIVE_TITLE, text: `${g.big} · ${g.small}` };
+  if (built && spine) return withSpine(placesOnScreen(plan, built), spine, noSpoil(spine, (m) => { const g = mainGauge(built, Math.min(1440, m), 0, 'mmol/L', !!built.effects.glucoseMgDl); if (g && !g.warn && /\d/.test(`${g.big} ${g.small}`) && !(spine.guess?.key === 'caffeineAtBedMg' && /mg caffeine/.test(g.big)) /* (phase P2b, M1: the caffeine reading near bedtime is the guess's answer) */) return { title: LIVE_TITLE, text: `${g.big} · ${g.small}` };
     // (no blood curve: what is still in the gut, as the panel shows it)
     const cv = spine.gut?.curve, uu = uFromMinutes(Math.min(1440, m)) * 63, v = cv ? cv[Math.min(63, Math.round(uu))] : 0;
     if (cv && v >= 1) return { title: LIVE_TITLE, text: `${v >= 10 ? Math.round(v) : v.toFixed(1)} ${spine.gut!.unit} still in your gut` };
     // (else where the rest of it is now, from the route model; never a BAC: that is said with both limits, on the panel)
     const w = whereGauge(built, Math.min(1440, m));
-    return w && !w.warn && /\d/.test(w.big) ? { title: LIVE_TITLE, text: `${w.big} · ${w.small}` } : null; },
+    return w && !w.warn && /\d/.test(w.big) ? { title: LIVE_TITLE, text: `${w.big} · ${w.small}` } : null; }),
     alc && !fx.kcalHook && bacTrendAt(bac, 0) !== null ? (m) => { const x = bacTrendAt(bac, m); return x ? { title: BAC_LULL_TITLE, text: x } : null; } : undefined);
   if (built && alc && !fx.kcalHook && bacTrendAt(bac, 0) !== null) return withLullCards(placesOnScreen(plan, built), (m) => bacTrendAt(bac, m), undefined, BAC_LULL_TITLE);
   return built ? withLullCards(placesOnScreen(plan, built), (m) => takenUpAt(alc && !fx.kcalHook ? { ...built, energy: undefined } as BuiltLike : built, m)) : plan;

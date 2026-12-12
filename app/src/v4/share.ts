@@ -1478,7 +1478,9 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
     const gs = (o.gauges ?? []).filter((g) => !numberConflict(capNow, [g.big]) && !(noun(g) && capNow.toLowerCase().includes(noun(g)!)))
       .filter((g) => !spv || (!guessBig && !(inPanel && g === main) && !(inPanel && SHOWS_BAC.test(`${g.big} ${g.small}`)) && !(gutG && !g.curve && ['stomach', 'duodenum', 'jejunum', 'small_intestine'].includes(g.organ))))
       // (phase P2b, M1: no gauge says the guessed quantity before its reveal, "33 mg caffeine" next to "how much is left?")
-      .filter((g) => !guessCurve || !(guessCurve === 'caffeine' ? /caffeine/i : /blood sugar/i).test(`${g.big} ${g.small}`) || (!!g.warn && SHOWS_BAC.test(g.small))).slice(0, 2);
+      .filter((g) => !guessCurve || !(guessCurve === 'caffeine' ? /caffeine/i : /blood sugar/i).test(`${g.big} ${g.small}`) || (!!g.warn && SHOWS_BAC.test(g.small)))
+      // (phase P2b, M1: nor one whose reading is the answer itself, "4.9 g still in your gut" before "5 g of fiber" is revealed)
+      .filter((g) => answered || !spv?.answer || !holdsAnswer(`${g.big} ${g.small}`, spv.answer)).slice(0, 2);
     gs.forEach((g, i) => {
       const h = gaugeHeight(ctx, g, reel, gw), right = gs.length === 1 ? !!g.curve : i === 1;
       const at = tf(g.at), pin = onFrame(at, W, top, bot) ? at! : null;
