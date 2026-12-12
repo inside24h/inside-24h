@@ -324,6 +324,13 @@ const fresh = (out: readonly NarrLine[], x: string, t: number, nameWords: Set<st
  *  variant; the original comes first. */
 const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/\byour blood sugar\b/gi, 'it'], [/\bblood sugar\b/gi, 'glucose'], [/\bIn your stomach: /g, ''], [/\byour stomach churns it\b/gi, 'it gets churned'],
+  // (phase P2b, full tier "hour" said a third time in 15 s: a moment's own hour, said at that moment, said as "now"; the
+  // card still reads its hour; about as long, so no silence opens after it)
+  [/\bBlood fat is highest \d+(?:\.\d+)? (?:h|hours?) after eating\b/g, 'Blood fat is at its highest right about now'],
+  [/\bBlood sugar peaks \d+ (?:h|hours?)(?: (?:and )?\d+ (?:min|minutes))? in\b/g, 'Blood sugar is at its peak right about now'],
+  [/\b(almost all|half) has moved on (?:by|after) \d+(?:\.\d+)? (?:h|hours)\b/gi, '$1 has moved on by this point'],
+  [/^About \d+(?:\.\d+)? (?:h|hours) in, half has left\b/g, 'By this point, half has left'],
+  [/^Day or night: (\d+ mg) of caffeine\b/g, 'Day or night: $1 of it'], // (the caffeine just named, a third time in 15 s)
   [/\babsorbs it within minutes\b/g, 'absorbs it quickly'], // (phase 4f: honey, Reels, said "minutes" three times in 15 s)
   [/\bThe food is mostly in your stomach\b/g, 'Most of it sits in your stomach'], [/\bHalf leaves your stomach within\b/g, 'Half moves on within'],
   [/\balmost all has moved on by\b/gi, 'almost all is out by'], [/\bthe alcohol is gone\b/gi, 'it clears'], [/\bthe alcohol should be gone\b/gi, 'it should be cleared'],
