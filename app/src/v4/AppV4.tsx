@@ -52,7 +52,7 @@ let quietFrame!: VideoKit['quietFrame'], camSeedOf!: VideoKit['camSeedOf'], beat
 let bodyGlowAt!: VideoKit['bodyGlowAt'], cardNamed!: VideoKit['cardNamed'], riseOf!: VideoKit['riseOf'], inText!: VideoKit['inText'], isLightDrink!: VideoKit['isLightDrink'], paletteAt!: VideoKit['paletteAt'], plainNote!: VideoKit['plainNote'], plainSugar!: VideoKit['plainSugar'], SEG_FOCUS_V!: VideoKit['SEG_FOCUS_V'], whereCard!: VideoKit['whereCard'];
 let drawMomentCard!: VideoKit['drawMomentCard'], srtOf!: VideoKit['srtOf'], questionImpactS!: VideoKit['questionImpactS'];
 // (phase 4h: the video's timeline, recorded only for the QA render harness, #render=; and the serving card)
-let spineFor!: VideoKit['spineFor'], spineStops!: VideoKit['spineStops'];
+let spineFor!: VideoKit['spineFor'], spineStops!: VideoKit['spineStops'], filmSingle!: VideoKit['filmSingle'], worthyCut!: VideoKit['worthyCut']; // (phase P2b: "not video-worthy")
 let teleScene!: VideoKit['teleScene'], teleStart!: VideoKit['teleStart'], teleStop!: VideoKit['teleStop'], sceneOf!: VideoKit['sceneOf'], servingCard!: VideoKit['servingCard'];
 let SPLIT_OPENING!: Shot; // (needs splitPose: set when the kit arrives)
 let kitP: Promise<void> | null = null;
@@ -61,14 +61,15 @@ const loadVideoKit = (): Promise<void> => (kitP ??= import('./video-kit').then((
   ({ narrationFor, arcFor, compareDiffs, compareFacts, factInOf, factLines, canEncode, composeCmpFrame, composeCover, composeFrame, recordCompare, stampFor, record, recordFrames, saveFile, SIZE, VIDEO_COPY, videoSupportHere,
     endCardOf, bacPeakText, beatCtx, CMP_SHORT, CMP_STOPS, cmpName, applyHook, climaxFx, servingAmount, comparePlan, decafOf, gaugesAt, cafGuessRevealT, payoffMinOf, plainLatin, shortName, singlePlan, singleStops, surgeOf, surpriseOf,
     compareHookB, hookB, hookFor, hookForCompare, seedOf, captionFlags, captionsFor, PLATFORM_CUT, PLATFORM_LABEL, PLATFORM_LENGTH, PLATFORMS, ORGAN_AT, project, SIDE_X, splitPose, quietFrame, camSeedOf, beatChapter, beatOrgans, camPlanOf, camStyle, classOf, shotOf, splitShot, splitPlanOf,
-    bodyGlowAt, cardNamed, riseOf, inText, isLightDrink, paletteAt, plainNote, plainSugar, SEG_FOCUS_V, whereCard, drawMomentCard, srtOf, teleScene, teleStart, teleStop, sceneOf, servingCard, questionImpactS, spineFor, spineStops } = k);
+    bodyGlowAt, cardNamed, riseOf, inText, isLightDrink, paletteAt, plainNote, plainSugar, SEG_FOCUS_V, whereCard, drawMomentCard, srtOf, teleScene, teleStart, teleStop, sceneOf, servingCard, questionImpactS, spineFor, spineStops, filmSingle, worthyCut } = k);
   SPLIT_OPENING = { focus: [], zoom: 'wide', pose: splitPose(1.62) };
 }, (e) => { kitP = null; throw e; }));
 const NO_HOOK: Hook = { line1: '', line2: '' };
 /** Round 11 (research R2, R5): the two hooks of a video; which formula comes first rotates per food (its seed). */
 const hookPairOf = (h: HookIn, seed: number) => { const a = hookFor(h), b = hookB(h, a); return seed % 2 ? [b, a] : [a, b]; };
 import type { Guess } from './video-guess';
-import type { PlanFx } from './video-plan';
+import type { Cut, PlanFx } from './video-plan';
+type V5 = ReturnType<VideoKit['spineFor']>;
 // 2026-10-23 body-first video: the camera's shots, organ glow and the gauges pinned to the body
 import type { Shot, V3 } from './video-cam';
 import type { BuiltLike } from './video-body';
@@ -651,7 +652,19 @@ export default function AppV4() {
   // and its reveal, the cards' budget and the end frame. Made once per item, body, hook and cut.
   const chaptersNow = useMemo(() => story.chapters.map((c) => ({ min: c.min, title: c.title, text: chapterText(c, c.min) })), [story]);
   const x5 = useMemo(() => (kitReady && currentParts.length ? analyze(currentParts, profile, overEff) : null), [kitReady, currentParts, profile, overEff]);
-  const v5 = useMemo(() => (x5 && kitReady ? spineFor(x5, hook4, shortName(videoName), profile, vidCut, chaptersNow) : null), [x5, kitReady, hook4.line1, hook4.line2, videoName, profile, vidCut, chaptersNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  // phase P2b, "not video-worthy" (owner decision 2026-12-13, the same rule as the text audit, video-film worthyCut): the
+  // requested cut is made only when its honest facts, measured on its headless timeline, reach the floor; else the next
+  // shorter cut that does; when even the Short does not, the plan is flagged notVideoWorthy and the dialog makes no video.
+  // Decided only while the video dialog is open (or a QA render runs): filming costs up to about a second.
+  const wantVideo = videoOpen || share?.state === 'rec' || !!HASH.get('render');
+  const worthy = useMemo((): { v: V5; plan: Plan } | null => {
+    if (!x5 || !kitReady || !wantVideo) return null;
+    const name = shortName(videoName);
+    return worthyCut(vidCut, (c) => { const v = spineFor(x5, hook4, name, profile, c, chaptersNow); return { v, plan: planOfCut(c, v, v.sp.hook) }; },
+      (o, c) => filmSingle({ x: x5, plan: o.plan, cut: c, hook: o.v.sp.hook, name, nums: o.v.sp.nums, story: { guess: !!o.v.sp.guess, cheat: o.v.sp.end.cheat.length, alcohol: o.v.base.alcohol } }));
+  }, [x5, kitReady, wantVideo, hook4.line1, hook4.line2, videoName, profile, vidCut, chaptersNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const v5 = useMemo((): V5 | null => (worthy ? worthy.v : x5 && kitReady ? spineFor(x5, hook4, shortName(videoName), profile, vidCut, chaptersNow) : null), [worthy, x5, kitReady, hook4.line1, hook4.line2, videoName, profile, vidCut, chaptersNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const madeCut: Cut = worthy?.plan.cut ?? vidCut;
   const hookNow = v5 ? v5.sp.hook : hook4;
   // (round 12: the story's own signal: espresso is #caffeine; round 18: a pljeskavica is #protein, not #bloodsugar)
   const captionsNow = (): Captions => captionsFor({ name: shortName(videoName), hook: hookNow, question: [hookNow.line1, hookNow.line2].find((l) => /\?\s*$/.test(l)), sources: v5?.sp.end.sources, ...captionFlags({ alcoholG: built.alcoholG, caffeineMg: built.caffeine.doseMg, decaf: /\bdecaf/i.test(videoName), sugarPeak: peakNow, solid: /bite/i.test(story.chapters[0]?.title ?? ''), macros: currentParts.length ? macros(currentParts) : undefined }) });
@@ -727,7 +740,10 @@ export default function AppV4() {
           s.getContext('2d')!.drawImage(c, 0, 0, s.width, s.height); img = s.toDataURL('image/jpeg', 0.85);
         }
       } catch { img = null; }
-      setVPreview({ img, seconds: plan.seconds, moments });
+      // (phase P2b, "not video-worthy": a shorter cut, or no video, said in one line)
+      const shorter = plan.cut && plan.cut !== vidCut ? `Not much changes in 24 hours here, so this video is a shorter cut (about ${Math.round(plan.seconds)} s) with no filler.` : undefined;
+      const notWorthy = plan.notVideoWorthy ? 'Too little changes in 24 hours for a video of this one: even a Short would be mostly filler. Share a moment or compare it with another food instead.' : undefined;
+      setVPreview({ img, seconds: plan.seconds, moments, ...(shorter ? { shorter } : {}), ...(notWorthy ? { notWorthy } : {}) });
       if (vidVoice && vidSound !== 'none') {
         setVoicePrep('busy');
         void import('./voice-tts').then(({ makeVoice }) => makeVoice(narrationFor(singleNarr(plan)), plan.seconds))
@@ -737,6 +753,8 @@ export default function AppV4() {
     return () => { live = false; clearTimeout(id); };
   }, [share?.state, videoOpen, vStep, hookVar, platform, vFormat, vidVoice, vidSound, kitReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const startShare = (format: Format) => {
+    // (phase P2b: no video of an item that is not video-worthy, never padded; the dialog offers none, this guards the rest)
+    if (worthy?.plan.notVideoWorthy) { setShare({ state: 'error', msg: 'Too little changes in 24 hours for a video of this one: even a Short would be mostly filler.' }); return; }
     const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas');
     if (!canvas || videoSupportHere() === 'none') { setShare({ state: 'nosupport' }); return; }
     if (share?.url) URL.revokeObjectURL(share.url);
@@ -754,7 +772,7 @@ export default function AppV4() {
     vcue.current = { shot: OPENING, start: OPENING, seed: vSeed, style: camPlan.style };
     // (phase 4h: QA renders record what every frame draws, scripts/render-sample.mjs writes it next to the video)
     const tele = !!HASH.get('render');
-    if (tele) teleStart({ kind: 'single', cut: vidCut, seconds: plan.seconds, fps: 30, hook: `${hookNow.line1}\n${hookNow.line2}`, name: shortName(videoName),
+    if (tele) teleStart({ kind: 'single', cut: madeCut, seconds: plan.seconds, fps: 30, hook: `${hookNow.line1}\n${hookNow.line2}`, name: shortName(videoName),
       ...(v5 ? { nums: v5.sp.nums, story: { guess: !!v5.sp.guess, cheat: v5.sp.end.cheat.length, alcohol: v5.base.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } } : {}) }); // (phase P2: the story's numbers, for the density checks)
     const opts = { sound: vidSound !== 'none', soundMode: vidSound === 'sfx' ? 'sfx' as const : 'music' as const,
       soundFx: { fizzy: isFizzy(PRODUCT.name), solid: /bite/i.test(story.chapters[0]?.title ?? ''), seed: vSeed }, onTick: recTick,
@@ -946,17 +964,26 @@ export default function AppV4() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // key moments for the single Reel: the story's chapters (the swallow is part of 'first sip'), at most 10 stops
   // every chapter's words at its own minute (as on screen); video-plan.ts picks the moments and the caption times
-  const reelPlan = (): Plan => {
+  // (phase P2b: a cut's plan, for the "not video-worthy" rule; reelPlan is the cut it chose, worthy)
+  function planOfCut(cut: Cut, v: V5 | null, hk: Hook): Plan {
     // 2026-10-24: each moment's caption cards are short complete thoughts (video-beats.ts)
     const ctx = beatCtx(shortName(videoName), built, profile.drinkAtMin, servingCard(currentParts)); // (phase 4h, M1: a drink with alcohol says its amount and strength)
-    const stops0 = applyHook(singleStops(story, ctx, (m, u) => whereCard(built, m, u)), hookNow, built.caffeine.doseMg, built.alcoholG ?? 0), stops = v5 ? spineStops(stops0, v5.sp, v5.base) : stops0; // (phase P2: the v5 spine's cards) // (phase 4k: with alcohol too, M3) (round 9: video-story.ts, the same code the all-foods test runs; round 14: the hook's answer)
+    const stops0 = applyHook(singleStops(story, ctx, (m, u) => whereCard(built, m, u)), hk, built.caffeine.doseMg, built.alcoholG ?? 0), stops = v ? spineStops(stops0, v.sp, v.base) : stops0; // (phase P2: the v5 spine's cards) // (phase 4k: with alcohol too, M3) (round 9: video-story.ts, the same code the all-foods test runs; round 14: the hook's answer)
     // round 5: the moment that pays the hook off is in every cut (and ends the short's story)
-    const payoff = payoffMinOf(stops, hookNow);
-    const fx: PlanFx = { ...climaxFx(built, peakNow !== null, story.chapters.map((c) => ({ min: c.min, title: c.title, text: chapterText(c, c.min) })), hookNow), payoffMin: payoff, kcalHook: /kcal/.test(`${hookNow.line1} ${hookNow.line2}`), seed: vSeed, drinkAtMin: profile.drinkAtMin, wakeMin: profile.wakeMin, questionByS: questionImpactS(hookNow, shortName(videoName)),
+    const payoff = payoffMinOf(stops, hk);
+    const fx: PlanFx = { ...climaxFx(built, peakNow !== null, story.chapters.map((c) => ({ min: c.min, title: c.title, text: chapterText(c, c.min) })), hk), payoffMin: payoff, kcalHook: /kcal/.test(`${hk.line1} ${hk.line2}`), seed: vSeed, drinkAtMin: profile.drinkAtMin, wakeMin: profile.wakeMin, questionByS: questionImpactS(hk, shortName(videoName)),
       lights: systems.map((s) => s.levels[worstMoment(s)] as 0 | 1 | 2), heart: systems.find((s) => s.key === 'heart')?.levels, surge: surgeOf(built, peakNow !== null), calmDay: (built.alcoholG ?? 0) > 1 };
-    const plan = singlePlan(stops, vidCut, fx, story.chapters, built, v5?.sp); // (phase 4e: the same planner call as the audit, perceived stays capped; phase P2: with the spine)
+    const plan = singlePlan(stops, cut, fx, story.chapters, built, v?.sp); // (phase 4e: the same planner call as the audit, perceived stays capped; phase P2: with the spine)
+    if (HASH.get('vqa')) console.log('[vqa] plan', JSON.stringify({ cut, chapters: stops.map((s) => [s.min, s.title, s.text]), seconds: plan.seconds, stops: plan.stops, pages: plan.pages.map((p) => [p.stop, Math.round(p.s * 10) / 10, p.text]), cues: plan.cues.map((c) => [Math.round(c.t * 1000) / 1000, c.kind, c.data?.label ?? c.data?.v ?? '']) }));
+    return plan;
+  }
+  // key moments for the single Reel: the story's chapters (the swallow is part of 'first sip'), at most 10 stops
+  // every chapter's words at its own minute (as on screen); video-plan.ts picks the moments and the caption times
+  // (phase P2b: in the cut the "not video-worthy" rule chose, a fresh plan each time, as before)
+  const reelPlan = (): Plan => {
+    const plan = planOfCut(madeCut, v5, hookNow);
+    if (worthy) Object.assign(plan, { cut: worthy.plan.cut, honestPer10: worthy.plan.honestPer10, ...(worthy.plan.notVideoWorthy ? { notVideoWorthy: true } : {}) });
     reelStops.current = plan.stops;
-    if (HASH.get('vqa')) console.log('[vqa] plan', JSON.stringify({ chapters: stops.map((s) => [s.min, s.title, s.text]), seconds: plan.seconds, stops: plan.stops, pages: plan.pages.map((p) => [p.stop, Math.round(p.s * 10) / 10, p.text]), cues: plan.cues.map((c) => [Math.round(c.t * 1000) / 1000, c.kind, c.data?.label ?? c.data?.v ?? '']) }));
     return plan;
   };
   /** A pinned-comment idea for the post (spec §7): an honest question, from what the video says. */

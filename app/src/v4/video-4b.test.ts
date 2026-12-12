@@ -261,7 +261,7 @@ describe('phase 4b: M7 / M8 the end card is readable, one caption track at a tim
     for (const it of SAMPLE) for (const cut of AUDIT_CUTS) {
       const p = auditSingle(it.x, cut, 'A', AUDIT_PROFILE, it.vname).plan;
       if (visible(p) < END_CARD_MIN_S) bad.push(`${it.id} ${cut}: ${visible(p).toFixed(2)} s`);
-      if (p.seconds > LENGTH[cut].max + 1e-6) bad.push(`${it.id} ${cut}: ${p.seconds.toFixed(1)} s long`);
+      if (p.seconds > LENGTH[p.cut ?? cut].max + 1e-6) bad.push(`${it.id} ${cut}: ${p.seconds.toFixed(1)} s long`); // (phase P2b: the cut it was made in)
     }
     for (const pr of PAIR_SAMPLE) for (const cut of AUDIT_CUTS) {
       const p = auditCompare(pr.a, pr.b, cut).cp.plan;

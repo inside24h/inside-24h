@@ -15,6 +15,8 @@ const SECONDS: Record<string, number> = {
   'src/science/fuzzMeals.test.ts': 28, 'src/v4/video-pins.test.ts': 19, 'src/v4/variants.test.ts': 16, 'src/v4/short-middle.test.ts': 5,
   // phase P5 (estimates from the fast tier × 24, until a CI run refreshes them)
   'src/v4/story/twists.test.ts': 90, 'src/v4/explore/explore.test.ts': 90,
+  // phase P2b ("not video-worthy": every item × cut planned and filmed; an estimate from the fast tier × 24)
+  'src/v4/video-worthy.test.ts': 700,
 };
 const DEFAULT_S = 3;
 

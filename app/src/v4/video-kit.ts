@@ -15,3 +15,4 @@ export { beatChapter, beatOrgans, camPlanOf, camSeedOf, camStyle, classOf, idleD
 export { bodyGlowAt, cardNamed, riseOf, inText, isLightDrink, paletteAt, plainNote, plainSugar, SEG_FOCUS_V, whereCard } from './video-body';
 export { drawMomentCard } from './shareCard';
 export { srtOf } from './srt';
+export { filmSingle, worthyCut } from './video-film'; // (phase P2b: "not video-worthy", decided on the headless timeline)

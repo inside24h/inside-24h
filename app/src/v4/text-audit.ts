@@ -31,6 +31,9 @@ import { sameAmountOffer, sameAs } from './Compare';
 const CURATED_NAME: Record<string, string> = { cola: 'One can of cola', espresso: 'One espresso', water: 'One glass of water' };
 import { applyHook, beatCtx, climaxFx, cmpName, comparePlan, servingAmount, servingCard, decafOf, payoffMinOf, shortName, singlePlan, singleStops, spineFor, staleAt, surgeOf, surpriseOf, REVEAL_FROM, type ComparePlan } from './video-story';
 import { spineStops } from './video-segments';
+import { filmSingle, worthyCut, type FilmSingleIn } from './video-film';
+import { storyOf } from './story/foodStory';
+import { teleNumsOf } from './video-telemetry';
 
 export const AUDIT_PROFILE: Profile = { ...DEFAULT_PROFILE, drinkAtMin: 22 * 60 };
 export const AUDIT_CUTS: Cut[] = ['long', 'medium', 'short'];
@@ -84,7 +87,21 @@ function memoOf<T>(memo: WeakMap<Profile, WeakMap<Analysis, Map<string, T>>>, p:
 export function auditSingle(x: Analysis, cut: Cut, v: 'A' | 'B', p: Profile = AUDIT_PROFILE, vname = x.label): SingleOut {
   return memoOf(singleMemo, p, x, `${cut}|${v}|${vname}`, () => makeSingle(x, cut, v, p, vname));
 }
+/** Phase P2b ("not video-worthy", owner decision 2026-12-13): the single video as the generator makes it: the requested
+ *  cut when its honest facts, measured on its headless timeline, reach the floor, else the next shorter cut that does;
+ *  flagged `plan.notVideoWorthy` when even the Short does not (video-film worthyCut, the same rule as AppV4 reelPlan). */
 function makeSingle(x: Analysis, cut: Cut, v: 'A' | 'B', p: Profile, vname: string): SingleOut {
+  return worthyCut(cut, (c) => makeSingleCut(x, c, v, p, vname), (o, c) => filmSingle(singleFilmIn(x, o, c, p)));
+}
+/** What video-film filmSingle needs for an audited single video (its story's numbers and what its story holds). */
+export function singleFilmIn(x: Analysis, o: SingleOut, cut: Cut, p: Profile = AUDIT_PROFILE): FilmSingleIn {
+  const plan = o.plan, st = storyOf(x, x.parts, p); // (phase P2: the story's numbers, to tell the item's own numbers on screen)
+  return { x, plan, cut, hook: o.hook, name: o.name, hero: o.hero, after24: o.after24, nums: teleNumsOf(st.numbers),
+    story: { guess: !!plan.spine?.guess, cheat: [st.cheat.bestTime, st.cheat.pairWith, st.cheat.swapFor].filter(Boolean).length, alcohol: st.safety.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } };
+}
+/** The single video laid out in exactly `cut`, before the "not video-worthy" rule picks a cut (for its guard test). */
+export function auditSingleCut(x: Analysis, cut: Cut, v: 'A' | 'B', p: Profile = AUDIT_PROFILE, vname = x.label): SingleOut { return makeSingleCut(x, cut, v, p, vname); }
+function makeSingleCut(x: Analysis, cut: Cut, v: 'A' | 'B', p: Profile, vname: string): SingleOut {
   const b = x.built, story = b.story, name = shortName(vname);
   const chapters = story.chapters.map((c) => ({ min: c.min, title: c.title, text: chapterText(c, c.min) }));
   const solid = /bite/i.test(story.chapters[0]?.title ?? '');

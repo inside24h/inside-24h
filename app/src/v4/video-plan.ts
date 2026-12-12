@@ -160,6 +160,11 @@ export type CueKind = 'start' | 'move' | 'stop' | 'page' | 'outro' | 'end'
   /** phase P2: the spine's surprising number lands (a hit), and the guess's reveal (a riser 1 s before it, a hush after) */ | 'graph' | 'reveal';
 export interface Cue { t: number; kind: CueKind; data?: { level?: 0 | 1 | 2; side?: 0 | 1 | 2; v?: number; label?: string } }
 export interface Plan { frames: VFrame[]; stops: number[]; stopsU: number[]; pages: Page[]; cues: Cue[]; seconds: number; introS: number; outroS: number; peakT?: number;
+  /** phase P2b: the cut this plan was laid out as (a single video falls back to a shorter cut when the requested one
+   *  is not video-worthy, video-film worthyCut) */ cut?: Cut;
+  /** phase P2b ("not video-worthy", owner decision 2026-12-13): even the Short's honest facts come slower than
+   *  SPINE.FACTS_PER_10S, so no video is made of it (never padded) */ notVideoWorthy?: boolean;
+  /** phase P2b: its honest facts per 10 s, measured on its headless timeline (video-film worthyCut) */ honestPer10?: number;
   /** phase P2b (M11): the least length this plan was laid out for, when lowered from LENGTH by its honest facts (PlanFx.lenMin) */ minS?: number;
   /** phase P2b (M11): its cards are read at the readable floor (PlanFx.brisk, briskSeconds) */ brisk?: boolean;
   /** phase P2: the v5 spine laid on this plan (video-plan withSpine): its guess, its cards' kinds and numbers, the end frame, and when the reveal starts */ spine?: SpinePlan;
@@ -1279,7 +1284,7 @@ function layFrames(stops: { min: number; title?: string; titleB?: string; chip?:
   }
   cues.sort((x, y) => x.t - y.t);
   const stopMins = [...stops.map((s) => s.min), ...(!endsAtDay ? [1440] : [])];
-  return { frames, stops: stopMins, stopsU: stopMins.map(toU), pages: pageList, cues, seconds: frames.length / FPS, introS: nIntro / FPS, outroS: nOut / FPS, peakT: cues.find((c) => c.kind === 'peak')?.t, ...(fx.lenMin !== undefined ? { minS: Math.max(LEN_FLOOR[cut], Math.min(LENGTH[cut].min, fx.lenMin)) } : {}), ...(fx.brisk ? { brisk: true } : {}) };
+  return { frames, stops: stopMins, stopsU: stopMins.map(toU), pages: pageList, cues, cut, seconds: frames.length / FPS, introS: nIntro / FPS, outroS: nOut / FPS, peakT: cues.find((c) => c.kind === 'peak')?.t, ...(fx.lenMin !== undefined ? { minS: Math.max(LEN_FLOOR[cut], Math.min(LENGTH[cut].min, fx.lenMin)) } : {}), ...(fx.brisk ? { brisk: true } : {}) };
 }
 const smooth01 = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 /** Phase 4j (critique 2026-11-17, M6): the title of a lull's card (withLullCards). */

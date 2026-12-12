@@ -62,8 +62,11 @@ describe('v20 retention sweep (voice coverage, silences, visual events, said = s
     const bad: string[] = [], cov: Record<Cut, number[]> = { long: [], medium: [], short: [] }, gaps: number[] = [];
     for (const it of sweep(auditItems())) for (const cut of AUDIT_CUTS) {
       const o = auditSingle(it.x, cut, 'A', AUDIT_PROFILE, it.vname);
+      // (phase P2b, "not video-worthy": no video is made of a flagged plan; a video made in a shorter cut, plan.cut, is
+      // held to that cut's length)
+      if (o.plan.notVideoWorthy) continue;
       const r = retention(singleNarrIn(it.x, o, /bite/i.test(it.x.built.story.chapters[0]?.title ?? '')));
-      check(r, cut, `${it.id} ${cut}`, bad); cov[cut].push(r.cov); gaps.push(r.gap);
+      check(r, o.plan.cut ?? cut, `${it.id} ${cut}`, bad); cov[cut].push(r.cov); gaps.push(r.gap);
     }
     for (const cut of AUDIT_CUTS) console.log(`[retention] singles ${cut}: voice coverage`, JSON.stringify(stats(cov[cut]), (_k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)));
     console.log('[retention] singles: longest silence', JSON.stringify(stats(gaps)));

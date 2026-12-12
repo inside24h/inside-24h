@@ -8,7 +8,7 @@
 // "end card: fully on screen 2.30 s", "clock: +0:00 from 2.4 s until 9.5 s"; rakija + lemonade "BAC limits: 85
 // frames"; chicken Reels "region cap: 19.7 s on upper", "end card 2.40 s"; lemonade vs pear "region cap: 30.0 s on upper".
 import { describe, expect, it } from 'vitest';
-import { AUDIT_CUTS, AUDIT_PROFILE, auditItems, auditPairs, type AuditItem } from './text-audit';
+import { AUDIT_CUTS, AUDIT_PROFILE, auditItems, auditPairs, auditSingle, type AuditItem } from './text-audit';
 import { analyze } from './analyze';
 import { parseMeal } from './food/parse';
 import { filmCompareTimeline, filmSingleTimeline } from './telemetry.testutil';
@@ -67,7 +67,16 @@ describe('phase 4h: what the video draws passes the render checks', () => {
     // (owner decision 2026-12-10, "readability first": the HONEST count, video-telemetry honestFacts; the median per
     // format, the long cuts on their own, at least SPINE.LONG_FACTS_MEDIAN, every video at least SPINE.FACTS_PER_10S)
     const perLong: number[] = [];
-    for (const it of sweep(auditItems())) for (const cut of AUDIT_CUTS) { n++; const tl = filmSingleTimeline(it, cut), f = density5(tl).factsPer10; per10.push(f); if (cut === 'long') perLong.push(f); bad.push(...show(tl)); }
+    // (phase P2b, "not video-worthy": the video the generator makes for each cut asked for, in the cut its plan says, plan.cut;
+    // a plan flagged notVideoWorthy is never made, so it is not filmed: video-worthy.test.ts guards the rule)
+    let flagged = 0;
+    for (const it of sweep(auditItems())) for (const cut of AUDIT_CUTS) {
+      const p = auditSingle(it.x, cut, 'A', AUDIT_PROFILE, it.vname).plan;
+      if (p.notVideoWorthy) { flagged++; continue; }
+      if (p.cut !== cut) continue; // (made as the shorter cut, which is filmed when that cut is asked for)
+      n++; const tl = filmSingleTimeline(it, cut), f = density5(tl).factsPer10; per10.push(f); if (cut === 'long') perLong.push(f); bad.push(...show(tl));
+    }
+    console.log(`[timeline singles] ${flagged} item × cut not video-worthy (no video made)`);
     console.log(`[timeline singles] long cuts: facts/10 s median ${median(perLong).toFixed(2)}`);
     // (owner decision 2026-12-10, readability over density: the long cut is held to its honest median measured under the
     // READ rule, SPINE.LONG_FACTS_MEDIAN; the only threshold that moved)

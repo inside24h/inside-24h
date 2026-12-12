@@ -15,6 +15,8 @@ export interface VideoPreview {
   img: string | null;
   /** the video's length in seconds */ seconds: number;
   /** the key moments, in order: time after eating/drinking and what happens */ moments: { at: string; title: string }[];
+  /** phase P2b ("not video-worthy"): why the video is a shorter cut than the platform's usual one */ shorter?: string;
+  /** phase P2b: why no video is made of this item (too little happens to fill even a Short without padding) */ notWorthy?: string;
 }
 export interface PlatformChoice { id: string; label: string; length: string }
 
@@ -108,9 +110,11 @@ export function VideoSteps(p: {
       <button className="ghost vsanother" onClick={() => p.setHookVar(p.hookVar === 'A' ? 'B' : 'A')}><span aria-hidden="true">↻ </span>Try another opening</button>
       {p.voiceNote && <p className="note" role="status">{p.voiceNote}</p>}
       {p.msg && <p className="note" role="status">{p.msg}</p>}
+      {pv?.shorter && !pv.notWorthy && <p className="note" role="status">{pv.shorter}</p>}
+      {pv?.notWorthy && <p className="note" role="status">{pv.notWorthy}</p>}
       <div className="vsgo">
         <button className="ghost" onClick={() => p.setStep(1)}>Back</button>
-        <button className="primary" onClick={p.onMake}><span aria-hidden="true">🎬 </span>Make the video</button>
+        {!pv?.notWorthy && <button className="primary" onClick={p.onMake}><span aria-hidden="true">🎬 </span>Make the video</button>}
       </div>
     </div>
   );
