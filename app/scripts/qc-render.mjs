@@ -54,6 +54,8 @@ const run = (bin, a) => {
 const cutOf = (f) => {
   const c = opt('cut');
   if (c) return c;
+  // (phase P2b, "not video-worthy": a single video made in a shorter cut says so in its timeline, the cut it was made in)
+  try { const tc = JSON.parse(fs.readFileSync(f.replace(/\.[^.]+$/, '') + '.timeline.json', 'utf8')).cut; if (['long', 'medium', 'short'].includes(tc)) return tc; } catch { /* no timeline: from the name */ }
   const n = path.basename(f).toLowerCase();
   return /shorts?\b|short[-_.]/.test(n) ? 'short' : /reels?\b|medium/.test(n) ? 'medium' : /tiktok|long|facebook/.test(n) ? 'long' : null;
 };
