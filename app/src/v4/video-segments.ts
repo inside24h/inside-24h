@@ -75,13 +75,13 @@ const endWords = (s: string) => s.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}
  *  caffeine, the sugar curve for a sugary one; then the highest tiers); then, each only while the whole stays readable
  *  within END_MAX_S, the other axes, the title, the best time, the body it is estimated for and the other cheat lines.
  *  Its length is at least `minS` and long enough to read it all (0.3 s a word + 0.5 s, plus its fades). */
-export function endFrameOf(end: SpineEnd, title: string, alcohol: boolean, cut: Cut, minS: number, lead: readonly AxisKey[] = [], answer?: string): { lines: EndLine[]; seconds: number } {
+export function endFrameOf(end: SpineEnd, title: string, alcohol: boolean, cut: Cut, minS: number, lead: readonly AxisKey[] = [], answer?: string, forYou?: string): { lines: EndLine[]; seconds: number } {
   const need = (ls: EndLine[]) => READ_FLOOR_S(ls.reduce((a, l) => a + endWords(`${l.label ?? ''} ${l.text}`), 0)) + END_FADE_S;
   const rank = (a: SpineEnd['axes'][number]) => (lead.includes(a.key) ? 10 - lead.indexOf(a.key) : 0) + (a.tier ?? -1) / 4;
   const ranked = [...end.axes].sort((p, q) => rank(q) - rank(p) || AXIS_KEYS.indexOf(p.key) - AXIS_KEYS.indexOf(q.key));
   const axis = (a: SpineEnd['axes'][number]): EndLine => ({ kind: 'axis', label: a.label, text: AXIS_SHORT[a.word] ?? a.word, tier: a.tier });
   // (and the line that answers the hook's own question, "378 kcal taken up by your body", when the hook asks it)
-  const must: EndLine[] = [...(answer ? [{ kind: 'after', text: answer } as EndLine] : []), ...ranked.slice(0, END_MIN_AXES).map(axis), ...(alcohol ? [{ kind: 'warn', text: DRIVE_WARN } as EndLine] : []), { kind: 'sources', text: end.sources }];
+  const must: EndLine[] = [...(answer ? [{ kind: 'after', text: answer } as EndLine] : []), ...(forYou ? [{ kind: 'after', text: forYou } as EndLine] : []), ...ranked.slice(0, END_MIN_AXES).map(axis), ...(alcohol ? [{ kind: 'warn', text: DRIVE_WARN } as EndLine] : []), { kind: 'sources', text: end.sources }];
   const cheat = end.cheat.map((c) => ({ kind: 'cheat' as const, label: c.label, text: c.label === 'Best time' ? c.text.replace(/, so .*$/, '.') : c.text }));
   const opt: EndLine[] = [...ranked.slice(END_MIN_AXES).map(axis), { kind: 'title', text: title }, ...cheat.slice(0, 1), { kind: 'score', text: `Estimate for ${end.body}` }, ...cheat.slice(1)];
   let lines = must;
@@ -327,7 +327,7 @@ function guessFor0(c: SpineIn, key: string, question: string, seed: number): Spi
   // (and it names the body it is for, "for a 70 kg adult": the liver's time is this body's, M7)
   // (a solid's reveal says its first bite, a drink's its first sip, category matrix "a drink line")
   if (key === 'bloodMin') return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim: `It is in your blood about ${opts[g.answer]} after the first ${isDrinkSpine(c) ? 'sip' : 'bite'}.`, grade: n.grade };
-  const claim = cafLeft >= 1 ? `Gone in about ${truth} h; ${cafLeft} mg caffeine: still in you.` : key === 'alcoholGoneMin' ? `About ${truth} h for ${c.story.body.label}.` : f.claim(said, truth, c.bed);
+  const claim = cafLeft >= 1 ? `About ${truth} h for ${c.story.body.label}; ${cafLeft} mg caffeine: still in you.` : key === 'alcoholGoneMin' ? `About ${truth} h for ${c.story.body.label}.` : f.claim(said, truth, c.bed);
   return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim, grade: n.grade };
 }
 
@@ -598,7 +598,7 @@ function numberCard(c: SpineIn, b: Budget, guessKey?: string, skip: ReadonlySet<
   // (a food with no surprise left, sparkling water: any of its numbers with an everyday anchor or a Daily Value; its
   // water last, for water itself)
   const seen = new Set(order.map((x) => x.numberKey));
-  for (const k of ['proteinG', 'fiberG', 'sugarG', 'caffeineMg', 'sodiumMg', 'satFatG', 'waterMl']) if (!seen.has(k) && k !== guessKey && !skip.has(k) && s.numbers[k] && s.numbers[k].value > 0 && !(k === 'waterMl' && order.length)) order.push({ numberKey: k } as typeof order[number]);
+  for (const k of ['proteinG', 'fiberG', 'sugarG', 'caffeineMg', 'sodiumMg', 'satFatG', 'waterMl']) if (!seen.has(k) && k !== guessKey && !skip.has(k) && s.numbers[k] && s.numbers[k].value > 0 && !(k === 'waterMl' && (order.length || (s.numbers.kcal?.value ?? 0) >= 20))) order.push({ numberKey: k } as typeof order[number]);
   // (phase P2b, M7: a number that tells nothing, "2.3 g protein: 5% of the Daily Value" for a beer, is no "number": it
   // must be telling, a surprise of its class (score >= NUMBER_MIN_SCORE), an everyday anchor, or 10 % of a day or more)
   const DVK: Record<string, string> = { proteinG: 'proteinDv', fiberG: 'fiberDv', satFatG: 'satFatDv', sodiumMg: 'sodiumDv', kcal: 'kcalPct' };
@@ -620,7 +620,7 @@ function numberCard(c: SpineIn, b: Budget, guessKey?: string, skip: ReadonlySet<
 /** Phase P2b (M7): the least surprise score a number card's number has (unless it has an anchor or a Daily Value share). */
 export const NUMBER_MIN_SCORE = 0.5;
 /** One line with the body's label ("For a 70 kg adult"): what it means for you, with a number of its own. */
-function forYouCard(c: SpineIn, b: Budget): Cand | null {
+function forYouCard(c: SpineIn, b: Budget, guessKey?: string): Cand | null {
   const s = c.story, N = s.numbers, tries: Cand[] = [];
   if (c.alcohol && N.alcoholGoneMin && N.alcoholGoneMin.value <= 1440) tries.push([`Your liver needs about ${N.alcoholGoneMin.text} for it.`, ['alcoholGoneMin']]);
   if (N.sleepDelayMin && N.sleepDelayMin.value >= 1) tries.push([`Falling asleep may take ${N.sleepDelayMin.text} longer.`, ['sleepDelayMin']]);
@@ -628,15 +628,18 @@ function forYouCard(c: SpineIn, b: Budget): Cand | null {
   // (phase P2b, critique M7: "For a 70 kg adult / 19% of a day of 2,000 kcal" had nothing to do with the body: a "for
   // you" line says only what depends on the body the video is estimated for (its weight, its water, its bedtime);
   // forYouApplies says when one exists, and then every cut shows it)
-  if (N.waterMl && c.bodyWaterL && c.bodyWaterL > 5 && isDrinkSpine(c)) { const p = Math.round((1000 * N.waterMl.value) / (c.bodyWaterL * 1000)) / 10; if (p >= 0.1) tries.push([`${N.waterMl.text}: ${p}% of your body's water.`, ['live:bodyWater', ...(Math.abs((N.grams?.value ?? 0) - N.waterMl.value) <= 0.06 * N.waterMl.value ? [] : ['waterMl'])]]); /* (a water that is its serving says the serving) */ }
+  if (N.waterMl && c.bodyWaterL && c.bodyWaterL > 5 && isDrinkSpine(c)) { const p = Math.round((1000 * N.waterMl.value) / (c.bodyWaterL * 1000)) / 10; if (p >= 0.1) tries.push([`${N.waterMl.text}: ${p}% of your body's water.`, ['live:bodyWater', ...(Math.abs((N.grams?.value ?? 0) - N.waterMl.value) <= 0.06 * N.waterMl.value ? [] : ['waterMl'])]]);  tries.push([`It adds ${p}% to your body's water.`, ['live:bodyWater']]); /* (the same without its ml, once they were said twice: PER_NUMBER_MAX) *//* (a water that is its serving says the serving) */ }
   // (a fact no card has said: never the same number twice in a row of cards)
   // (two foods of a class do not say the same "for you": the food's own seed picks among the ones that fit, the more
   // telling first: the alcohol's and the caffeine's before the day's share)
   // (a number said once may be said here a second time: each number in at most PER_NUMBER_MAX visuals)
   // (a number no card has said yet first: "Your usual level is back after 3.5 h." after "Back to your usual level after
   // 3.5 h." says nothing new)
-  const fits = tries.filter(([line, keys]) => okCard(line) && !b.clash(line) && !keys.some((k) => b.numberKeys.has(k)) && keys.every((k) => b.left(k) >= 1)), fresh = fits.filter(([, keys]) => keys.every((k) => !b.uses.get(k)));
+  // (phase P2b: never the guess's own number, its reveal says it)
+  const fits = tries.filter(([line, keys]) => !(guessKey && keys.includes(guessKey)) && okCard(line) && !b.clash(line) && !keys.some((k) => b.numberKeys.has(k)) && keys.every((k) => b.left(k) >= 1)), fresh = fits.filter(([, keys]) => keys.every((k) => !b.uses.get(k)));
   const ok = fresh.length ? fresh : fits.filter(([, keys]) => !keys.includes('kcalPct') && !keys.includes('sugarBackMin')); // (never a second card of the day's share)
+  // (a Short's 30 s: its shortest line)
+  if (c.cut === 'short' && ok.length) return [...ok].sort((p, q) => p[0].length - q[0].length)[0];
   const firstTwo = ok.slice(0, Math.min(4, ok.length));
   return firstTwo.length ? firstTwo[((c.seed ?? seedOf(c.name)) >>> 11) % firstTwo.length] : null;
 }
@@ -804,7 +807,11 @@ export function spineOf(c: SpineIn): Spine {
   // (the end card's own answer line, its 24 h value, when the hook asks for that number: "Has that 378 kcal serving …?")
   const hookNums = new Set((`${c.hook.line1} ${c.hook.line2}`.match(/\d+(?:[.,]\d+)?/g) ?? []));
   const ans24 = c.endLines[0] && (c.endLines[0].match(/\d+(?:[.,]\d+)?/g) ?? []).some((x) => hookNums.has(x)) ? c.endLines[0] : undefined;
-  Object.assign(end, endFrameOf(end, c.name, c.alcohol, c.cut, OUTRO_S[c.cut], lead, ans24));
+  // (a Short's 30 s: what it means for you, the water of a drink for this body, is on its end frame, M7; a longer cut
+  // says it as a moment of its own, spineStops)
+  const water = s.numbers.waterMl, pW = water && c.bodyWaterL && c.bodyWaterL > 5 ? Math.round((1000 * water.value) / (c.bodyWaterL * 1000)) / 10 : 0;
+  const fyEnd = c.cut === 'short' && !c.alcohol && isDrinkSpine(c) && (water?.value ?? 0) >= 100 && pW >= 0.1 && guess?.key !== 'waterMl' ? `For ${s.body.label}: it adds ${pW}% to your body's water.` : undefined;
+  Object.assign(end, endFrameOf(end, c.name, c.alcohol, c.cut, OUTRO_S[c.cut], lead, ans24, fyEnd));
   return { v: 5, hook, guess, lines: {}, end, nums, body: s.body.label, fixed, chips: [], pins: [], gut: gutCurve(c.built) };
 }
 /** The gut's contents over the day (stomach, duodenum and small intestine, the route model), on the video's day axis. */
@@ -991,7 +998,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   // (phase P2b, critique M7: what it means for you is in every cut whenever a line of it depends on the body the video is
   // estimated for; a Short says it where it has room, and its reveal names that body: guessFor)
   {
-    const fy = forYouCard(c, b);
+    const fy = c.cut === 'short' && sp.end.lines?.some((l) => l.kind === 'after' && /^For an? \d+ kg /.test(l.text)) ? null : forYouCard(c, b, sp.guess?.key);
     // (a Short: what it means for you comes just before the answer when a moment on one organ stands right before it, so
     // the camera does not hold that organ through both, phase P2b; else where the food's own seed puts it, before or after)
     const fyMin = () => {

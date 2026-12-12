@@ -461,7 +461,7 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
   let pipe = 0;
   const lullX = () => { let x = 0; for (let i = 0; i <= chosen.length; i++) { const to = i < chosen.length ? chosen[i].min : 1440; if (i > 0 && lulls.has(to) && (i < chosen.length || chosen[i - 1].min < 1440)) x += Math.max(0, LULL_S - gk * moveS(toU, chosen[i - 1].min, to)); } return x; };
   // (phase 4h: the opening card has no new-moment bonus, see lay)
-  const total = (pp: string[][]) => fixed + glides(chosen) + lullX() + pp.reduce((acc, p, i) => acc + Math.max(stopS(p, i === 0), chosen[i]?.minS ?? 0), 0) - (pp[0]?.length ? READ.newStop : 0);
+  const total = (pp: string[][]) => fixed + glides(chosen) + lullX() + pp.reduce((acc, p, i) => acc + (chosen[i]?.kind === 'reveal' && p.length ? stopS(p, i === 0) + Math.max(0, (chosen[i].minS ?? 0) - stopS(p.slice(0, 1), i === 0)) : Math.max(stopS(p, i === 0), chosen[i]?.minS ?? 0)), 0) - (pp[0]?.length ? READ.newStop : 0);
 
   // 1) as many moments as fit, one card each: if too long, leave out the moment that says the least
   //    (stopValue; ties: the one closest in time to the moment before it). Text is never sped up.
@@ -593,7 +593,8 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
     // the clock and the stamp are already up, so it has no new-moment bonus; its clock leaves +0:00 by FIRST_CLOCK_S)
     const secs = chosen.map((_s, i) => pages[i].map((p, j) => { const r = (i === 0 ? firstRead : readSeconds)(p, j === 0 && i > 0 && !(named.has(chosen[i].min) && lulls.has(chosen[i].min))), w = r * (grows(i) ? stretch : 1), c = Math.min(w, Math.max(r, CARD_MAX_S)); lost += w - c; if (i === 0 && j === pages[0].length - 1) { const pad = Math.min(openPad, Math.max(0, Math.max(r, CARD_MAX_S) + 0.5 - c)); openGlide = openPad - pad; return c + pad; } return c; }));
     // (phase P2b, M11: a moment with a reading floor of its own, the reveal, holds its cards at least that long)
-    chosen.forEach((s, i) => { const need = (s.minS ?? 0) - secs[i].reduce((a, x) => a + x, 0); if (need > 0 && secs[i].length) secs[i][secs[i].length - 1] += need; });
+    // (the reveal's floor is its own card's, its first: a card the moment adds after it, "Coming up: …", comes on top)
+    chosen.forEach((s, i) => { if (!secs[i].length || !s.minS) return; if (s.kind === 'reveal') { secs[i][0] = Math.max(secs[i][0], s.minS); return; } const need = s.minS - secs[i].reduce((a, x) => a + x, 0); if (need > 0) secs[i][secs[i].length - 1] += need; });
     // (phase 4j: what of the hook's room does not fit on the opening's last card, under CARD_MAX_S, the first glide takes)
     // first the glides after the impact, then the ones before it (as long as the impact still lands by PEAK_BY_S)
     const pi = Math.max(0, peakIdx()), calmG = (i: number) => (i < chosen.length ? calm.has(chosen[i].min) || lulls.has(chosen[i].min) : calm.has(chosen[chosen.length - 1].min) || lulls.has(1440));

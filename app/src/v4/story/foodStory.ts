@@ -15,7 +15,7 @@ import { FACTORS } from '../../science/personal';
 import { TIPS } from '../../content/tips';
 import { arcClass, DV, factInOf, timeAt } from '../video-facts';
 import { ANCHORS, anchorCount, anchorText, REFERENCE } from './everyday';
-import { energyAxis, fullnessAxis, nutrientsAxis, sleepAxis, sugarAxis, type SleepIn } from './axes';
+import { energyAxis, fullnessAxis, nutrientsAxis, RUBRIC, sleepAxis, sugarAxis, type SleepIn } from './axes';
 import { numbersSeed, surprisesOf } from './surprise';
 import { unknownsOf } from './unknowns';
 import type { AxisKey, CurveKey, FoodStory, Ladder, StoryAction, StoryCurve, StoryEvent, StoryNumber } from './types';
@@ -275,6 +275,11 @@ export function storyOf(x: Analysis, parts: Part[], p: Profile): FoodStory {
   const axes: Record<AxisKey, ReturnType<typeof energyAxis>> = {
     energy: energyAxis(N), sugar: sugarAxis(N, unknownSugar), fullness: fullnessAxis(N, drink), sleep: sleepAxis(N, sIn), nutrients: nutrientsAxis(N),
   };
+  // (phase P2b, B1: a slow food's caffeine had just before bed peaks in the night, after the model's sleep window: had
+  // later than its own best time, its Sleep word is never "no" or "little" effect beside "Before 6:30 PM")
+  const btMin = bestTime?.beforeBedMin;
+  if (caf >= 10 && !alc && btMin !== undefined && bedRel > 0 && bedRel < btMin - 30 && axes.sleep.tier === 0)
+    axes.sleep = { ...axes.sleep, tier: 1, word: RUBRIC.sleep.tiers[1].word, why: `Had ${minText(bedRel)} before your ${bed} bedtime: its caffeine peaks in the night, after you fall asleep.`, grade: 'C' };
 
   // (phase P2b: the guess options' seed is the item's own numbers, numbersSeed, never a hash tuned for the database)
   const surprises = surprisesOf(N, cls, numbersSeed(N, x.label), { bed, name: x.label, unit: p.glucoseUnit, at: clock12(p.drinkAtMin) });

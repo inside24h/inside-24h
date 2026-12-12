@@ -36,7 +36,9 @@ describe('phase P2b: the critique of 2026-12-06, class by class', () => {
         forYouWanted++;
         // (a card of its own, or the reveal that names the body it is for: "About 3 h for a 70 kg adult.")
         const revealForYou = !!sp.guess && shown.has(sp.guess.claim) && sp.guess.claim.includes(`for ${s.body.label}`);
-        if (!revealForYou && !Object.entries(sp.lines).some(([l, li]) => li.kind === 'forYou' && shown.has(l))) bad.push(`${id}: no "for you" line on screen`);
+        // (a Short: on its end frame, read in its time)
+        const endForYou = cut === 'short' && !!sp.end.lines?.some((l) => l.text.startsWith(`For ${s.body.label}:`));
+        if (!revealForYou && !endForYou && !Object.entries(sp.lines).some(([l, li]) => li.kind === 'forYou' && shown.has(l))) bad.push(`${id}: no "for you" line on screen`);
       }
       // M10: never "its carbs become blood sugar" of carbs that are mostly sugar
       const sg = N.sugarG?.value ?? 0, cb = N.carbsG?.value ?? 0;
@@ -62,7 +64,7 @@ describe('phase P2b: the critique of 2026-12-06, class by class', () => {
     for (const pr of sweep(auditPairs(auditItems(AUDIT_PROFILE), 120))) for (const cut of AUDIT_CUTS) {
       const c = auditCompare(pr.a, pr.b, cut), p = c.cp.plan, id = `${pr.id} ${cut}`, ax = p.cmp5?.axes;
       if (DRIVE_ANY.test(c.cp.verdict)) bad.push(`${id}: driving words in the verdict "${c.cp.verdict}"`);
-      if (ax && /about the same/.test(c.cp.verdict) && ax[0].some((x, i) => x.word !== ax[1][i]?.word)) bad.push(`${id}: "${c.cp.verdict}" while the axes differ`);
+      if (ax && /(?:affect|hits) your body about the same/.test(c.cp.verdict) && ax[0].some((x, i) => x.word !== ax[1][i]?.word)) bad.push(`${id}: "${c.cp.verdict}" while the axes differ`);
       const g = c.cp.guess, sa = pr.a.macros.grams, sb = pr.b.macros.grams;
       if (g?.kind === 'sugarG' && /Guess: .*sugar/.test(g.question) && Math.abs(sa - sb) > 0.1 * Math.max(sa, sb) && !/per 100 (?:ml|g)/.test(`${g.question} ${g.answer2}`) && /\d+ g vs \d+ g of sugar \(/.test(g.answer2)) bad.push(`${id}: "${g.question}" for ${Math.round(sa)} g vs ${Math.round(sb)} g`);
       const end = p.cmp5?.end;

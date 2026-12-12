@@ -274,7 +274,7 @@ export function applyHook(stops: StopIn[], hook: { line1?: string; line2?: strin
   // that amount (the voice says an amount once, video-narration qtyOf: "25 min" is not "25 minutes", and a card it does
   // not read could not answer the hook)
   const numsOf = (x: string) => (x.match(/\d+(?:[.,]\d+)?(?:\s*(?:%|kcal|mg|ml|g|h|hours?|min|minutes?|teaspoons?)(?![a-z]))?/g) ?? []).map((q) => q.replace(/\s+/g, ' ').replace(/s$/, '').replace(/ h$/, ' hour').replace(/ min$/, ' minute')); // (as the voice says it: "1 h" is "1 hour")
-  const kcal0 = Number(/(\d+) kcal/.exec(out[0]?.text ?? '')?.[1] ?? 0), prot0 = Number(/(\d+) g protein/.exec(out[0]?.text ?? '')?.[1] ?? 0), fat0 = Number(/(\d+) g fat/.exec(out[0]?.text ?? '')?.[1] ?? 0), carb0 = Number(/(\d+) g carbohydrate/.exec(out[0]?.text ?? '')?.[1] ?? 0), sug0 = Number(/\d+ g carbohydrate \((\d+) g sugar/.exec(out[0]?.text ?? '')?.[1] ?? 0);
+  const kcal0 = Number(/(\d+) kcal/.exec(out[0]?.text ?? '')?.[1] ?? 0), prot0 = Number(/(\d+) g protein/.exec(out[0]?.text ?? '')?.[1] ?? 0), fat0 = Number(/(\d+) g fat/.exec(out[0]?.text ?? '')?.[1] ?? 0), carb0 = Number(/(\d+) g carbohydrate/.exec(out[0]?.text ?? '')?.[1] ?? 0), sug0 = Number(/\d+ g carbohydrate \((\d+(?:\.\d+)?) g [a-z ]*sugars?\b/.exec(out[0]?.text ?? '')?.[1] ?? 0);
   const said =[hook.line1 ?? '', hook.line2 ?? '', ...out.flatMap((s) => s.lines ?? [])].flatMap(numsOf);
   for (const s of out) if (s.lines && s.min >= 1) s.lines = s.lines.map((l) => {
     const own = l === SUGAR_PEAK_CARD ? `Blood sugar peaks ${inText(s.min)}.` : l === CAF_PEAK_CARD ? `Caffeine peaks ${inText(s.min)}.`
@@ -285,7 +285,7 @@ export function applyHook(stops: StopIn[], hook: { line1?: string; line2?: strin
       // (the small intestine's carbohydrate, its own grams)
       // (phase P2b, critique M10: carbs that are mostly sugar do not all become blood sugar: the fructose half of table or
       // fruit sugar goes to the liver first, story/foodStory sugarLedCarbs; then half the sugar is said)
-      : l === 'Starch and sugar turn into blood sugar.' && carb0 >= 1 ? (sug0 >= 0.5 * carb0 && sug0 >= 2 ? `Half its ${sug0} g of sugar becomes blood sugar.` : `Its ${carb0} g of carbs become blood sugar.`)
+      : l === 'Starch and sugar turn into blood sugar.' && carb0 >= 1 ? (sug0 >= 0.5 * (carb0 - Number(/(\d+(?:\.\d+)?) g fiber/.exec(out[0]?.text ?? '')?.[1] ?? 0)) && sug0 >= 2 ? `Half its ${sug0} g of sugar becomes blood sugar.` : `Its ${carb0} g of carbs become blood sugar.`)
       // (and the small intestine's protein, its own grams)
       : l === 'Protein is broken into building blocks.' && prot0 >= 1 ? `Its ${prot0} g of protein becomes building blocks.` : null;
     return own && isCard(own) && !(s === st && numsOf(own).some((n) => said.includes(n))) ? own : l;

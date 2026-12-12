@@ -1,0 +1,118 @@
+Inside 24h · video density report (after (P2b, honest metric, owner decision 2026-12-10)) · 2026-12-10T22:31:46.302Z · every 24 · 300 seeded comparisons · 52 s
+
+facts/10s: HONEST (phase P2b: distinct things a viewer learns in the story before the end frame, per 10 s of it); inflated: the P2 count (every live gauge reading a fact, over the whole video), shown only to compare. Acceptance (owner decision 2026-12-10, readability first): median >= 3.0 honest facts / 10 s per format (singles, comparisons, long cuts), every video >= 2.0.
+Thresholds (video-telemetry SPINE): honest facts/10 s >= 2 (median >= 3), item-specific number on screen >= 70% of the story, generic card time <= 15%, question by 1 s, >= 1 action, each number in <= 2 visuals, something new every <= 3 s.
+
+SUMMARY  kind    cut     n    facts/10s med (min)   inflated med   item-share med (min)   generic med (max)   question<=1s   action>=1   all v5 checks pass
+SUMMARY  single  long    21   3.05 (2.05)           7.00           100% (100%)            0% (7%)             21/21          21/21       21/21
+SUMMARY  single  medium  21   3.35 (2.32)           6.65           100% (100%)            0% (0%)             21/21          21/21       21/21
+SUMMARY  single  short   21   5.21 (3.01)           8.89           100% (100%)            0% (0%)             21/21          21/21       21/21
+SUMMARY  compare long    13   3.70 (3.00)           3.99           100% (85%)             0% (0%)             13/13          13/13       13/13
+SUMMARY  compare medium  13   4.37 (3.80)           4.37           100% (89%)             0% (0%)             13/13          13/13       13/13
+SUMMARY  compare short   13   5.66 (3.85)           4.00           100% (93%)             0% (0%)             13/13          13/13       13/13
+
+All videos: 102; honest facts/10 s median 3.81 (singles 3.40, comparisons 4.34), min 2.05; under 3.0: 16 singles, 1 comparisons; inflated (P2) median 6.26; failing v5 checks (count): none
+
+VIDEO  kind    cut     s      facts/10s  inflated  numbers  visuals  item-share  generic  question-s  actions  reveal-s  end-s  failing checks  id
+VIDEO  single  long    64.4   2.05       6.52      21       21       100%        7%       0.0         2        44.1      5.2    -               water
+VIDEO  single  medium  49.0   2.32       5.71      14       14       100%        0%       0.0         2        30.1      5.2    -               water
+VIDEO  single  short   29.7   3.36       6.73      10       10       100%        0%       0.0         2        14.7      5.2    -               water
+VIDEO  single  long    71.4   3.08       7.56      26       28       100%        7%       0.0         2        53.5      5.8    -               coffee-with-milk.mocha-frappe
+VIDEO  single  medium  51.5   3.78       8.35      22       21       100%        0%       0.0         2        32.9      5.8    -               coffee-with-milk.mocha-frappe
+VIDEO  single  short   27.5   6.67       12.00     17       16       100%        0%       0.0         2        13.0      5.8    -               coffee-with-milk.mocha-frappe
+VIDEO  single  long    64.9   3.05       8.32      27       27       100%        0%       0.0         1        44.0      5.2    -               milk-skimmed
+VIDEO  single  medium  45.9   3.25       7.40      18       16       100%        0%       0.0         1        23.0      5.2    -               milk-skimmed
+VIDEO  single  short   29.4   5.52       9.85      15       14       100%        0%       0.0         1        16.2      5.2    -               milk-skimmed
+VIDEO  single  long    62.3   2.91       5.78      17       19       100%        0%       0.0         2        35.7      6.7    -               white-wine.sparkling
+VIDEO  single  medium  47.2   3.27       6.36      15       15       100%        0%       0.0         2        21.0      6.7    -               white-wine.sparkling
+VIDEO  single  short   26.5   4.72       7.18      9        10       100%        0%       0.0         1        8.9       6.7    -               white-wine.sparkling
+VIDEO  single  long    63.7   2.26       4.71      15       15       100%        0%       0.0         1        29.2      5.4    -               egg-boiled
+VIDEO  single  medium  47.8   2.40       4.18      10       10       100%        0%       0.0         1        15.5      5.4    -               egg-boiled
+VIDEO  single  short   29.4   3.01       4.77      7        7        100%        0%       0.0         1        14.3      5.4    -               egg-boiled
+VIDEO  single  long    72.1   3.23       7.21      25       27       100%        0%       0.0         1        33.8      6.4    -               pizza+custom0(base,pepperoni,bacon,olives,corn)
+VIDEO  single  medium  51.5   4.05       7.38      19       19       100%        0%       0.0         1        30.7      6.4    -               pizza+custom0(base,pepperoni,bacon,olives,corn)
+VIDEO  single  short   29.2   5.87       8.89      13       13       100%        0%       0.0         1        12.7      6.4    -               pizza+custom0(base,pepperoni,bacon,olives,corn)
+VIDEO  single  long    62.1   2.31       5.48      17       17       100%        0%       0.0         1        44.6      5.2    -               chicken-breast.grilled
+VIDEO  single  medium  49.2   2.54       6.31      16       15       100%        0%       0.0         1        31.7      5.2    -               chicken-breast.grilled
+VIDEO  single  short   27.6   3.23       7.26      9        11       100%        0%       0.0         1        14.1      5.2    -               chicken-breast.grilled
+VIDEO  single  long    67.9   3.40       6.92      23       24       100%        0%       0.0         1        48.5      5.4    -               lentils
+VIDEO  single  medium  47.9   3.35       6.26      15       15       100%        0%       0.0         1        25.8      5.4    -               lentils
+VIDEO  single  short   29.1   5.21       9.61      14       14       100%        0%       0.0         1        12.9      5.4    -               lentils
+VIDEO  single  long    63.4   3.31       7.09      23       22       100%        0%       0.0         1        23.0      5.4    -               zucchini
+VIDEO  single  medium  48.9   3.74       7.15      18       17       100%        0%       0.0         1        9.3       5.4    -               zucchini
+VIDEO  single  short   27.1   5.23       8.11      11       11       100%        0%       0.0         1        9.0       5.4    -               zucchini
+VIDEO  single  long    68.9   3.21       6.39      21       23       100%        0%       0.0         2        47.8      5.8    -               peach
+VIDEO  single  medium  49.5   3.49       5.66      14       14       100%        0%       0.0         2        24.9      5.8    -               peach
+VIDEO  single  short   27.5   5.71       9.09      13       12       100%        0%       0.0         2        12.3      5.8    -               peach
+VIDEO  single  long    63.8   2.95       7.68      26       23       100%        0%       0.0         2        46.3      5.4    -               ice-cream.froyo
+VIDEO  single  medium  49.1   3.49       7.94      21       18       100%        0%       0.0         2        29.8      5.4    -               ice-cream.froyo
+VIDEO  single  short   27.6   5.11       9.77      14       13       100%        0%       0.0         2        13.1      5.4    -               ice-cream.froyo
+VIDEO  single  long    72.4   3.22       7.60      27       28       100%        0%       0.0         1        31.3      6.4    -               hamburger+custom1(double,lettuce,pickles,ketchup)
+VIDEO  single  medium  50.8   3.66       7.49      19       19       100%        0%       0.0         1        21.6      6.4    -               hamburger+custom1(double,lettuce,pickles,ketchup)
+VIDEO  single  short   29.2   5.43       9.25      13       14       100%        0%       0.0         1        12.7      6.4    -               hamburger+custom1(double,lettuce,pickles,ketchup)
+VIDEO  single  long    62.5   2.47       5.76      18       18       100%        0%       0.0         1        46.0      5.2    -               schnitzel
+VIDEO  single  medium  46.3   2.48       6.05      14       14       100%        0%       0.0         1        28.9      5.2    -               schnitzel
+VIDEO  single  short   28.0   3.63       7.87      11       11       100%        0%       0.0         1        14.5      5.2    -               schnitzel
+VIDEO  single  long    66.7   2.47       6.29      20       22       100%        0%       0.0         1        49.4      5.4    -               candy
+VIDEO  single  medium  51.2   2.66       6.25      15       17       100%        0%       0.0         1        32.8      5.4    -               candy
+VIDEO  single  short   29.9   4.62       7.68      11       12       100%        0%       0.0         1        15.9      5.4    -               candy
+VIDEO  single  long    62.9   3.02       7.00      21       23       100%        0%       0.0         1        43.8      6.0    -               scrambled-eggs.ham
+VIDEO  single  medium  49.4   3.04       6.47      16       16       100%        0%       0.0         1        29.1      6.0    -               scrambled-eggs.ham
+VIDEO  single  short   28.5   4.59       7.72      10       12       100%        0%       0.0         1        12.4      6.0    -               scrambled-eggs.ham
+VIDEO  single  long    69.0   3.37       7.54      25       27       100%        0%       0.0         1        39.8      6.0    -               taco.beef
+VIDEO  single  medium  52.2   4.17       8.04      21       21       100%        0%       0.0         1        31.4      6.0    -               taco.beef
+VIDEO  single  short   28.3   6.47       9.53      13       14       100%        0%       0.0         1        12.7      6.0    -               taco.beef
+VIDEO  single  long    64.6   3.44       7.90      25       26       100%        0%       0.0         1        44.7      5.8    -               sushi.poke
+VIDEO  single  medium  46.9   3.72       7.25      17       17       100%        0%       0.0         1        24.4      5.8    -               sushi.poke
+VIDEO  single  short   28.7   5.41       10.12     14       15       100%        0%       0.0         1        15.0      5.8    -               sushi.poke
+VIDEO  single  long    63.4   3.70       7.57      25       23       100%        0%       0.0         1        20.0      6.0    -               orange-chicken.general-tso
+VIDEO  single  medium  49.5   4.21       7.88      21       18       100%        0%       0.0         1        21.9      6.0    -               orange-chicken.general-tso
+VIDEO  single  short   27.1   6.87       10.71     15       14       100%        0%       0.0         1        8.6       6.0    -               orange-chicken.general-tso
+VIDEO  single  long    62.3   2.58       5.94      17       20       100%        0%       0.0         1        27.4      7.3    -               mojito.gin-tonic
+VIDEO  single  medium  48.1   2.99       6.65      15       17       100%        0%       0.0         1        21.6      7.3    -               mojito.gin-tonic
+VIDEO  single  short   26.9   5.29       7.81      10       11       100%        0%       0.0         1        8.7       7.3    -               mojito.gin-tonic
+VIDEO  single  long    62.3   2.36       5.62      16       19       100%        0%       0.0         1        29.9      6.4    -               hard-seltzer
+VIDEO  single  medium  45.9   2.83       6.31      14       15       100%        0%       0.0         1        20.2      6.4    -               hard-seltzer
+VIDEO  single  short   29.4   4.48       8.49      12       13       100%        0%       0.0         1        9.4       6.4    -               hard-seltzer
+VIDEO  single  long    70.4   3.58       8.09      28       29       100%        0%       0.0         1        51.0      5.4    -               chili
+VIDEO  single  medium  52.5   3.67       6.86      18       18       100%        0%       0.0         1        30.0      5.4    -               chili
+VIDEO  single  short   29.1   4.78       10.31     15       15       100%        0%       0.0         1        12.9      5.4    -               chili
+VIDEO  compare long    63.1   3.00       3.65      11       12       99%         0%       0.0         2        51.6      9.0    -               cola vs orange-juice
+VIDEO  compare medium  51.5   3.83       4.47      12       11       99%         0%       0.0         2        40.2      9.0    -               cola vs orange-juice
+VIDEO  compare short   26.1   5.04       4.22      6        5        98%         0%       0.0         2        17.5      7.5    -               cola vs orange-juice
+VIDEO  compare long    71.3   4.00       3.08      11       11       100%        0%       0.0         1        53.3      15.6   -               mojito vs vodka
+VIDEO  compare medium  50.1   4.43       3.99      10       10       100%        0%       0.0         1        32.3      15.6   -               mojito vs vodka
+VIDEO  compare short   28.4   7.21       4.92      7        7        100%        0%       0.0         1        16.2      11.1   -               mojito vs vodka
+VIDEO  compare long    62.2   3.86       3.54      11       11       100%        0%       0.0         1        47.5      12.3   -               broccoli vs iced-tea
+VIDEO  compare medium  51.1   4.20       3.52      9        9        100%        0%       0.0         1        36.5      12.3   -               broccoli vs iced-tea
+VIDEO  compare short   27.8   5.39       3.60      5        5        100%        0%       0.0         1        16.3      10.4   -               broccoli vs iced-tea
+VIDEO  compare long    65.1   3.61       3.99      13       13       100%        0%       0.0         1        53.6      9.0    -               butter vs rice-brown
+VIDEO  compare medium  45.7   3.89       3.50      8        8        100%        0%       0.0         1        34.4      9.0    -               butter vs rice-brown
+VIDEO  compare short   29.3   4.62       4.10      6        6        100%        0%       0.0         1        21.3      6.9    -               butter vs rice-brown
+VIDEO  compare long    62.2   3.66       4.98      17       14       100%        0%       0.0         2        47.4      12.3   -               sports-drink vs protein-shake
+VIDEO  compare medium  51.9   4.37       5.20      15       12       99%         0%       0.0         2        37.3      12.3   -               sports-drink vs protein-shake
+VIDEO  compare short   26.1   5.86       4.60      6        6        97%         0%       0.0         2        16.7      8.3    -               sports-drink vs protein-shake
+VIDEO  compare long    64.5   3.70       5.27      19       15       100%        0%       0.0         1        52.2      9.8    -               melon vs cappuccino
+VIDEO  compare medium  50.0   3.80       4.40      12       10       100%        0%       0.0         1        37.9      9.8    -               melon vs cappuccino
+VIDEO  compare short   25.5   3.85       3.14      4        4        100%        0%       0.0         1        17.8      6.6    -               melon vs cappuccino
+VIDEO  compare long    68.9   4.04       3.19      11       11       92%         0%       0.0         1        50.2      16.2   -               red-wine vs vodka
+VIDEO  compare medium  45.4   4.56       3.52      8        8        98%         0%       0.0         1        27.0      16.2   -               red-wine vs vodka
+VIDEO  compare short   29.9   7.21       3.67      5        6        93%         0%       0.0         1        16.2      12.6   -               red-wine vs vodka
+VIDEO  compare long    62.6   3.57       4.00      14       11       100%        0%       0.0         1        51.4      8.7    -               beef-jerky vs kebab
+VIDEO  compare medium  45.7   4.40       4.37      11       9        100%        0%       0.0         1        34.8      8.7    -               beef-jerky vs kebab
+VIDEO  compare short   25.0   4.60       4.00      5        5        100%        0%       0.0         1        17.0      6.9    -               beef-jerky vs kebab
+VIDEO  compare long    72.9   3.95       3.15      11       12       85%         0%       0.0         1        54.0      16.5   -               white-wine vs rakija
+VIDEO  compare medium  48.0   4.86       2.71      6        7        89%         0%       0.0         1        29.3      16.5   -               white-wine vs rakija
+VIDEO  compare short   29.2   7.24       3.77      5        6        100%        0%       0.0         1        16.2      11.9   -               white-wine vs rakija
+VIDEO  compare long    71.2   3.51       3.37      13       11       100%        0%       0.0         1        55.2      13.5   -               tomato vs chocolate-milk-bar
+VIDEO  compare medium  45.7   4.13       3.50      9        7        100%        0%       0.0         1        29.9      13.5   -               tomato vs chocolate-milk-bar
+VIDEO  compare short   27.7   6.16       2.88      4        4        100%        0%       0.0         1        15.8      10.8   -               tomato vs chocolate-milk-bar
+VIDEO  compare long    62.6   3.87       4.63      16       13       100%        0%       0.0         1        49.9      10.2   -               lasagna vs soy-milk
+VIDEO  compare medium  48.9   4.48       4.91      13       11       100%        0%       0.0         1        36.4      10.2   -               lasagna vs soy-milk
+VIDEO  compare short   26.1   5.41       3.83      5        5        100%        0%       0.0         1        18.1      6.9    -               lasagna vs soy-milk
+VIDEO  compare long    63.6   4.00       5.34      17       17       95%         0%       0.0         1        50.8      10.4   -               vodka vs egg-fried
+VIDEO  compare medium  47.9   4.34       4.59      11       11       93%         0%       0.0         1        35.3      10.4   -               vodka vs egg-fried
+VIDEO  compare short   26.2   5.66       4.97      6        7        100%        0%       0.0         1        17.3      7.8    -               vodka vs egg-fried
+VIDEO  compare long    69.1   3.42       4.78      17       16       100%        0%       0.0         2        53.7      12.9   -               rice-cakes vs milk-skimmed
+VIDEO  compare medium  45.4   5.04       5.29      13       11       100%        0%       0.0         2        30.2      12.9   -               rice-cakes vs milk-skimmed
+VIDEO  compare short   25.9   6.16       5.01      7        6        100%        0%       0.0         2        15.8      9.0    -               rice-cakes vs milk-skimmed
