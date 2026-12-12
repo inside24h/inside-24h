@@ -1363,14 +1363,22 @@ export function withSpine(plan: Plan, sp: import('./video-segments').Spine, live
       i = j;
     }
   }
+  // (the answer as its option says it, "2 g": a number in the same unit within its rounding gives it away)
+  const ans = sp.guess ? /(\d+(?:\.\d+)?)\s*(h|min|mg|ml|g|%|kcal)(?![a-z])/.exec(sp.guess.options[sp.guess.answer]) : null;
+  const givesAnswer = (x: string) => !!ans && [...x.matchAll(/(\d+(?:\.\d+)?)\s*(h|min|mg|ml|g|%|kcal)(?![a-z])/g)].some((m) => m[2] === ans[2] && Math.abs(Number(m[1]) - Number(ans[1])) <= Math.max(0.02 * Number(ans[1]), ans[2] === 'h' ? 0.25 : 0.5));
+  sp = { ...sp, chips: [...sp.chips] };
   let chip = 0;
   for (let i = 0; i < fs.length;) {
     if (!fs[i].lull) { i++; continue; }
     let j = i; while (j < fs.length && fs[j].lull) j++;
     // (`first`: the first lull's own live gauge, the blood alcohol's way with alcohol, as phase 4l has it)
     const own = i === fs.findIndex((f) => f.lull) && first ? first : null;
-    const c = own ? null : sp.chips[chip];
-    if (c) chip++;
+    // (phase P2b, M1: before the reveal, never a chip that says the answer's amount, even of another thing: "2.4 g of
+    // fat" before "2 g of sugar"; the next chip, kept for later)
+    let ci = chip;
+    if (!own && fs[i].t < revealT) while (ci < sp.chips.length && givesAnswer(sp.chips[ci].text)) ci++;
+    const c = own ? null : sp.chips[ci];
+    if (c) { if (ci !== chip) sp.chips.splice(chip, 0, ...sp.chips.splice(ci, 1)); chip++; }
     for (let k = i; k < j; k++) {
       const x = (own ? own(fs[k].m) : null) ?? c ?? live?.(fs[k].m) ?? null;
       if (!x) continue;

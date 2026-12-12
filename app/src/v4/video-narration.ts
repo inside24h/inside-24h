@@ -101,6 +101,8 @@ export function shownText(s: string): string {
  *  day, symbols as words. Keeps every number (the lint compares them with the screen). */
 export function speakable(s: string): string {
   return singular(shownText(s)
+    // (a verdict's serving or amounts in brackets, "Cider (355 ml): 14 g", said as an aside: "Cider, 355 ml: 14 g")
+    .replace(/\s*\(([^()]*)\)/g, ', $1')
     .replace(/(\d+)(?::(\d\d))? (AM|PM)\b/g, (_m, h: string, mm: string | undefined, ap: string) => `${h}${mm ? `:${mm}` : ''} ${dayPart(Number(h), ap === 'PM')}`)
     .replace(/(\d)\s*[–-]\s*(\d)/g, '$1 to $2')
     .replace(/\bvs\.?(?=\s)/g, 'versus')
@@ -350,6 +352,7 @@ const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/\bits (\d+(?:\.\d+)? g) of (fat|protein|carbs) (?:is|are) taken apart\b/gi, '$1 of $2 taken apart'],
   [/\b(\d+) ?% of a day[’']s (saturated fat|protein|fiber|sodium) (?:is here|keeps arriving|arrives here)\b/g, "$1% of a day's $2"], [/\bkidneys filter the (?:drink|food)[’']s (\d+ ml) of water\b/gi, 'kidneys filter $1 of water'],
   [/\bat bedtime, almost all the caffeine is still in you\b/gi, 'at bedtime, almost all is still in you'],
+  [/\bAlmost all the caffeine is still in you\b/g, 'Almost all is still in you'], // (its card as the voice says it after "At bedtime,")
   [/\bCaffeine in your blood peaks now\b/g, 'It peaks in your blood now'], [/\ball the caffeine\b/gi, 'all of it'], [/(?<!all )\bthe caffeine\b(?= [a-z])(?! peak\b)/gi, 'it'] /* (phase 4l: never "Here's it peak.") */,
   [/\bteaspoons of sugar\b/gi, 'teaspoons'], [/\b(\d+) g of sugar: about\b/g, '$1 g: about'], [/\bStarch and sugar turn into blood sugar\b/g, 'Starch turns into glucose'],
   [/\bYour kidneys filter the extra water\b/g, 'The extra water gets filtered'], [/\bThe urine collects in your bladder\b/g, 'It collects in your bladder'],
@@ -804,9 +807,10 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       }
       // (else: in place of a number-free closing line, "Now you know.", after the answer: a contrast fits best)
       const fb = out.find((l) => l.id === 'answer' && (ANSWER_FALLBACK.compare as readonly string[]).includes(l.text));
-      const fbNx = fb ? out[out.indexOf(fb) + 1] : undefined;
+      // (the line said next in time, wherever it sits in the list: the end frame's lines are added late)
+      const fbNx = fb ? out.filter((o) => o !== fb && o.t > fb.t).sort((p, q) => p.t - q.t)[0] : undefined;
       const fbRoom = fb ? (fbNx ? (fbNx.id === 'loop' ? end - TAIL_S - speakS(fbNx.text) - 0.1 : fbNx.t) : end - TAIL_S) - GAP_S - fb.t : 0;
-      if (!done && fb) { const x = [...pool].sort((p, q) => Number(names.every((nm) => q.includes(nm) || q.toLowerCase().includes(nm.toLowerCase()))) - Number(names.every((nm) => p.toLowerCase().includes(nm.toLowerCase())))).find((y) => speakS(y) <= fbRoom && fresh(out.filter((o) => o !== fb), y, fb.t, nameWords)); if (x) { Object.assign(fb, { text: shownText(x), say: speakable(x), source: x }); done = true; } }
+      if (!done && fb) { const x = [...pool].sort((p, q) => Number(names.every((nm) => q.includes(nm) || q.toLowerCase().includes(nm.toLowerCase()))) - Number(names.every((nm) => p.toLowerCase().includes(nm.toLowerCase())))).find((y) => speakS(y) <= fbRoom && fresh(out.filter((o) => o !== fb), y, fb.t, nameWords)); if (x) { Object.assign(fb, { text: shownText(x), say: speakable(x), source: x, slotS: Math.max(fb.slotS ?? 0, fbRoom) }); done = true; } }
       // (else: a beat of the other side, when that side has another fact line)
       const other = out.filter((l) => l.id === 'beat' && factLine(l) && sideRe(1 - k).test(l.text) && !sideRe(k).test(l.text));
       if (!done && other.length > 1) for (const l of other) {
@@ -934,6 +938,16 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   }
   // (phase P2: a close that is no reveal's answer comes a little earlier when a long pause stands before it)
   if (!cmp) { const k = out.findIndex((o) => o.id === 'answer' && !/^(?:The answer|It's [A-C]\.)/.test(o.text)); if (k > 0) { const l = out[k], pe = out[k - 1].t + speakS(out[k - 1].text), gap = l.t - pe; const after = (out[k + 1]?.t ?? outro) - l.t - speakS(l.text); if (gap > 2.0 && gap > after && !/\d/.test(l.text) && !hushed(pe, l.t)) { const a0 = Math.max(0, after), sh0 = Math.max((gap - a0) / 2, gap - 2.0), sh = a0 + sh0 <= 2.4 ? sh0 : (gap - a0) / 2; l.t -= sh; l.slotS += sh; } } }
+  // (phase P2b: an end frame's own words, read over it, wait for the line before them to be said: later when they still
+  // fit before the next, else left unsaid, the frame shows them)
+  for (let i = 0; i + 1 < out.length; i++) {
+    const nx = out[i + 1], e = out[i].t + speakS(out[i].text) + GAP_S;
+    if (nx.id !== 'seg' || nx.t < outro || e <= nx.t) continue;
+    if (e + speakS(nx.text) <= Math.min(out[i + 2]?.t ?? end - TAIL_S, end - TAIL_S) - GAP_S) nx.t = e;
+    // (the drive warning stays: an invitation to pause after it gives way first)
+    else if (out[i + 2]?.id === 'seg' && /^(?:Pause here|Save it)/.test(out[i + 2].text)) { out.splice(i + 2, 1); i--; }
+    else { out.splice(i + 1, 1); i--; }
+  }
   for (let i = 0; i < out.length; i++) { const nx = out[i + 1]; if (nx) out[i].slotS = Math.min(out[i].slotS, nx.t - GAP_S - out[i].t); }
   return out;
 }

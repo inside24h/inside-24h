@@ -5,7 +5,7 @@
 // <video>.timeline.json (npm run qc:render).
 import { AUDIT_PROFILE, auditCompare, auditSingle, type AuditItem } from './text-audit';
 import { drawCmpFrame, drawFrame, type CmpOverlay, type Light, type Overlay } from './share';
-import { after24Of, bacPeakText, cmpName, gaugesAt, servingAmount } from './video-story';
+import { after24Of, bacPeakText, cafGuessRevealT, cmpName, gaugesAt, servingAmount } from './video-story';
 import { beatChapter, beatOrgans, camPlanOf, camSeedOf, camStyle, classOf, nextLead, shotOf, splitPlanOf, splitShot } from './video-cam';
 import { inText, plainNote, plainSugar, presentAt, SEG_FOCUS_V } from './video-body';
 import { worstMoment } from './status';
@@ -44,6 +44,7 @@ export function filmSingleTimeline(it: AuditItem, cut: Cut, p: Profile = AUDIT_P
   let lead: SegId | null = null, leadM = -1;
   const st = storyOf(x, it.parts, p); // (phase P2: the story's numbers, to tell the item's own numbers on screen)
   teleStart({ kind: 'single', cut, seconds: plan.seconds, fps: FPS, hook, name: o.name, nums: teleNumsOf(st.numbers), story: { guess: !!plan.spine?.guess, cheat: [st.cheat.bestTime, st.cheat.pairWith, st.cheat.swapFor].filter(Boolean).length, alcohol: st.safety.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } });
+  const cafT = cafGuessRevealT(plan); // (as AppV4 recCafT)
   try {
     for (let i = 0; i < plan.frames.length; i++) {
       const fr = at(plan, i), m = Math.min(1440, fr.m);
@@ -52,7 +53,7 @@ export function filmSingleTimeline(it: AuditItem, cut: Cut, p: Profile = AUDIT_P
       const shot = shotOf(fr, bo.organs, lead ? SEG_FOCUS_V[lead] : null, false, cam);
       teleScene(sceneOf(fr, chapters, shot, lead));
       const recChapter = chapters.reduce((acc, c) => ((fr.stop ?? fr.m) + 1e-6 >= c.min ? c : acc), chapters[0]);
-      const gs = gaugesAt(b, m, 'mmol/L', x.glucose !== undefined, /caffeine/i.test(recChapter.title), fr.beat === 'hold' && (fr.stop ?? 0) > 0 ? bo.organs : undefined);
+      const gs = gaugesAt(b, m, 'mmol/L', x.glucose !== undefined, /caffeine/i.test(recChapter.title), fr.beat === 'hold' && (fr.stop ?? 0) > 0 ? bo.organs : undefined, fr.t < cafT);
       const ov = { hook, title: o.name, sub: 'Man, 35 · 175 cm · 70 kg', clock: '22:00', step: recChapter.title, caption: fr.cap ?? '', progress: fr.u ?? 0, focus: recChapter.focus,
         lights: LIGHTS, summary: x.systems.map((s) => { const w = worstMoment(s), l = s.levels[w] as 0 | 1 | 2; return { icon: '•', label: s.label, level: l, unknown: !!s.unknown, note: plainNote(s.key as Parameters<typeof plainNote>[0], l, w, b, inText(w), !!s.unknown) }; }) /* (phase 4l: the end card's lines as AppV4 says them, video-body plainNote) */, handle: '@inside24h', hero: o.hero, after24: o.after24 ?? after24Of(b, x.glucose !== undefined),
         gauges: gs.map((g) => ({ ...g, at: null })), alcohol: (b.alcoholG ?? 0) > 1, solid: /bite/i.test(chapters[0]?.title ?? '') } as Overlay;

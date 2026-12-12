@@ -432,7 +432,16 @@ export function surgeOf(b: PeakIn, sugarKnown: boolean): { min: number; max: num
 /** `cardOrgans` (phase 4c, critique minor: "0.6 g fiber" pinned next to "The fat joins your blood later.", "80 ml
  *  urine" next to "In your stomach …"): the organs of the card being read (video-cam beatOrgans); the where-gauge
  *  is then shown only when it is in the same region of the body as the card, so a callout never contradicts it. */
-export function gaugesAt(b: BuiltLike, m: number, unit: Profile['glucoseUnit'], sugarKnown: boolean, caffeineMoment = false, cardOrgans?: readonly string[]): PinnedGauge[] {
+/** Phase P2b (critique M1): while the viewer still guesses how much caffeine is left at bedtime (`hideCaffeine`, before
+ *  the reveal), the caffeine gauge says no number: its live reading near bedtime would be the answer. */
+export function gaugesAt(b: BuiltLike, m: number, unit: Profile['glucoseUnit'], sugarKnown: boolean, caffeineMoment = false, cardOrgans?: readonly string[], hideCaffeine = false): PinnedGauge[] {
+  const gs = gaugesAt0(b, m, unit, sugarKnown, caffeineMoment, cardOrgans);
+  return hideCaffeine ? gs.map((g) => (/[0-9] mg caffeine/.test(g.big) ? { ...g, big: 'Caffeine', small: 'in your body' } : g)) : gs;
+}
+/** The frame of a plan where its guess is revealed (its answer card), when the guess is the caffeine left at bedtime. */
+export const cafGuessRevealT = (plan: { spine?: { guess?: { key: string } | null } | null; frames: readonly { t: number; beat?: string; title?: string }[] }) =>
+  plan.spine?.guess?.key === 'caffeineAtBedMg' ? plan.frames.find((f) => f.beat === 'hold' && /^The answer: [ABC]$/i.test(f.title ?? ''))?.t ?? Infinity : -Infinity;
+function gaugesAt0(b: BuiltLike, m: number, unit: Profile['glucoseUnit'], sugarKnown: boolean, caffeineMoment = false, cardOrgans?: readonly string[]): PinnedGauge[] {
   const main = mainGauge(b, m, uFromMinutes(Math.min(1440, m)), unit, sugarKnown);
   // (round 16, critic E-1): at a caffeine moment of a sugary caffeinated drink the caffeine shows next to the sugar
   if (caffeineMoment && main && !/caffeine/.test(main.big) && b.caffeine.doseMg >= 20) {
@@ -928,7 +937,7 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
   // alcohol the lull says where the blood alcohol is going, video-body bacTrendAt; kcal only when the hook asks about them)
   const bac = (built as { bac?: ArrayLike<number> } | undefined)?.bac;
   // (phase P2: the v5 spine: a lull says one of the item's own numbers, else the live curve's value, never a counter)
-  if (built && spine) return withSpine(placesOnScreen(plan, built), spine, (m) => { const g = mainGauge(built, Math.min(1440, m), 0, 'mmol/L', !!built.effects.glucoseMgDl); if (g && !g.warn && /\d/.test(`${g.big} ${g.small}`)) return { title: LIVE_TITLE, text: `${g.big} · ${g.small}` };
+  if (built && spine) return withSpine(placesOnScreen(plan, built), spine, (m) => { const g = mainGauge(built, Math.min(1440, m), 0, 'mmol/L', !!built.effects.glucoseMgDl); if (g && !g.warn && /\d/.test(`${g.big} ${g.small}`) && !(spine.guess?.key === 'caffeineAtBedMg' && /mg caffeine/.test(g.big)) /* (phase P2b, M1: the caffeine reading near bedtime is the guess's answer) */) return { title: LIVE_TITLE, text: `${g.big} · ${g.small}` };
     // (no blood curve: what is still in the gut, as the panel shows it)
     const cv = spine.gut?.curve, uu = uFromMinutes(Math.min(1440, m)) * 63, v = cv ? cv[Math.min(63, Math.round(uu))] : 0;
     if (cv && v >= 1) return { title: LIVE_TITLE, text: `${v >= 10 ? Math.round(v) : v.toFixed(1)} ${spine.gut!.unit} still in your gut` };

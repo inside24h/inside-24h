@@ -213,7 +213,7 @@ const GFORM: Record<string, GForm> = {
   // (the model's own numbers that answer a hook's question; never a mmol/L on screen: the rise against your usual level)
   sugarPct: { value: (n) => n.value, fmt: (v) => `+${v} %`, max: 400, claim: (_n, v) => `Blood sugar up about ${v} % over usual.` },
   leftPct: { value: (n) => n.value, fmt: (v) => `${v} %`, max: 100, claim: (_n, v) => `${v} % of it has left your body after 24 hours.` },
-  bloodMin: { value: (n) => n.value, fmt: (v) => (v >= 120 ? h12(v) : `${v} min`), step: 5, claim: (n) => `It is in your blood about ${n.text} after the first sip or bite.` },
+  bloodMin: { value: (n) => n.value, fmt: (v) => (v >= 120 ? h12(v) : `${v} min`), step: 5, claim: (_n, v) => `In your blood about ${v >= 120 ? h12(v) : `${v} min`} in.` }, // (the rounded answer, said as the options say it; at most a card's words)
 };
 /** Questions for a hook that asks none (its line was a promise: "Watch where those 9 teaspoons go."), by the number
  *  they ask about; the food's own seed picks the wording, so no question is on more than a few percent of videos. */
@@ -223,7 +223,7 @@ export const QUESTION_POOL: Record<string, readonly string[]> = {
   caffeineMg: ['Guess: how much caffeine?', 'Guess first: how much caffeine is in it?', 'How much caffeine, do you think?', 'Can you guess its caffeine?', 'Guess: how many milligrams of caffeine?', 'What would you guess: how much caffeine?'],
   // (phase P2b, critique M3: a question about bedtime says when it was had and when bedtime is: {at}, {bed})
   // (the cup's own dose first: two coffees ask apart by their own numbers, never by a salt; at most 10 words, text-audit)
-  caffeineAtBedMg: ['{mg} at {at}: how much at {bed}?', '{mg} at {at}: what is left by {bed}?', '{mg} at {at}: how much remains at {bed}?', 'Had {mg} at {at}: how much by {bed}?', '{mg} at {at}: what is left at {bed}?'],
+  caffeineAtBedMg: ['{mg} at {at}: how much at {bed}?', '{mg} at {at}: how much by {bed}?', '{mg} at {at}: what remains at {bed}?', '{mg} at {at}: what remains by {bed}?', 'Had {mg} at {at}: left at {bed}?'],
   alcoholG: ['Guess: how much pure alcohol?', 'Guess first: how much alcohol is in it?', 'How much pure alcohol, do you think?', 'Can you guess its alcohol?', 'Guess: how many grams of alcohol?'],
   alcoholGoneMin: ['Guess: when is the alcohol gone?', 'Guess first: how long does the alcohol stay?', 'How long until it is gone, do you think?', 'Can you guess when it is gone?'],
   proteinG: ['Guess: how much protein?', 'Guess first: how much protein is in it?', 'How much protein, do you think?', 'Can you guess its protein?', 'Guess: how many grams of protein?', 'What would you guess: how much protein?'],
@@ -313,17 +313,23 @@ function guessFor0(c: SpineIn, key: string, question: string, seed: number): Spi
   if (!n || !f) return null;
   // (phase P2b: a value said to its step, "60 min", never "58 min": video-text false precision)
   // (minutes said in half hours from 90 min on, as fmt says them: "1.5 h / 2.5 h / 5.5 h", never a 2 h that was 135 min)
-  const step = (key === 'bloodMin' || key === 'stomachHalfMin') && f.value(n) >= 90 ? 30 : f.step;
+  const step = (key === 'bloodMin' || key === 'stomachHalfMin') && f.value(n) >= 90 ? 30 : key === 'bloodMin' && f.value(n) >= 60 ? 15 : f.step; // (from an hour on, minutes in quarter hours: text-audit falsePrecision)
   const truth = step ? Math.max(step, Math.round(f.value(n) / step) * step) : f.decimals ? r1(f.value(n)) : Math.round(f.value(n));
   // (phase P2b, M2: fair options, physically possible, from the item's own numbers: guessOptions, limitsOf, numbersSeed;
   // `seed` stays in the mix only as the caller's)
   const lim = limitsOf(key, c.story.numbers), seedN = numbersSeed(c.story.numbers, `${c.name}|${key}`) ^ (seed >>> 0);
-  const g = guessOptions(truth, seedN, !!f.decimals, Math.min(f.max ?? Infinity, lim.max), lim.min, step ?? 0);
+  let g = guessOptions(truth, seedN, !!f.decimals, Math.min(f.max ?? Infinity, lim.max), lim.min, step ?? 0);
   if (!g) return null;
+  // (options said in half hours, as h12 says them past 4 h: the set is made in half hours, so "1.5 h / 2 h" never
+  // stands for 90 and 130 min, 1.5x apart only before rounding)
+  const toHalfH = (x: { opts: number[] }) => (x.opts.some((v) => f.fmt(v).endsWith(' h')) && x.opts.some((v) => f.fmt(v).endsWith(' min')) && Math.max(...x.opts) > 240);
+  let halfH = false;
+  if (toHalfH(g) && f.fmt(1).endsWith(' min')) { const g2 = guessOptions(Math.max(30, Math.round(truth / 30) * 30), seedN, false, Math.min(f.max ?? Infinity, lim.max), lim.min, 30); if (!g2) return null; g = g2; halfH = true; }
   // (the three options in one unit: "1 h / 2 h / 3.5 h", never "60 min / 2 h")
   let opts = g.opts.map(f.fmt) as [string, string, string];
   // (phase P2b: never "0.8 h": under 4 h all in minutes, else all in half hours)
-  if (opts.some((o) => / h$/.test(o)) && opts.some((o) => / min$/.test(o))) opts = g.opts.map((v) => (Math.max(...g.opts) <= 240 ? `${v} min` : h12(v))) as [string, string, string];
+  if (halfH) opts = g.opts.map(h12) as [string, string, string];
+  else if (opts.some((o) => / h$/.test(o)) && opts.some((o) => / min$/.test(o))) opts = g.opts.map((v) => (Math.max(...g.opts) <= 240 ? `${v} min` : h12(v))) as [string, string, string];
   if (new Set(opts).size < 3) return null;
   // (the reveal says the answer as the option does: "9 g of protein", never "8.7 g" next to a "9 g" option)
   const said = { ...n, text: opts[g.answer] };
@@ -332,7 +338,7 @@ function guessFor0(c: SpineIn, key: string, question: string, seed: number): Spi
   const cafLeft = key === 'alcoholGoneMin' && c.caffeineMg >= 10 ? Math.round(c.built.caffeine.body[Math.min(c.built.caffeine.body.length - 1, Math.round(n.value))] ?? 0) : 0;
   // (and it names the body it is for, "for a 70 kg adult": the liver's time is this body's, M7)
   // (a solid's reveal says its first bite, a drink's its first sip, category matrix "a drink line")
-  if (key === 'bloodMin') return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim: `It is in your blood about ${opts[g.answer]} after the first ${isDrinkSpine(c) ? 'sip' : 'bite'}.`, grade: n.grade };
+  if (key === 'bloodMin') return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim: `In your blood ${opts[g.answer]} after the first ${isDrinkSpine(c) ? 'sip' : 'bite'}.`, grade: n.grade };
   const claim = cafLeft >= 1 ? `About ${truth} h for ${c.story.body.label}; ${cafLeft} mg caffeine: still in you.` : key === 'alcoholGoneMin' ? `About ${truth} h for ${c.story.body.label}.` : f.claim(said, truth, c.bed);
   return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim, grade: n.grade };
 }

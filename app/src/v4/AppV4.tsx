@@ -44,7 +44,7 @@ type VideoKit = typeof import('./video-kit');
 let narrationFor!: VideoKit['narrationFor'], arcFor!: VideoKit['arcFor'], compareDiffs!: VideoKit['compareDiffs'], compareFacts!: VideoKit['compareFacts'], factInOf!: VideoKit['factInOf'], factLines!: VideoKit['factLines'];
 let canEncode!: VideoKit['canEncode'], composeCmpFrame!: VideoKit['composeCmpFrame'], composeCover!: VideoKit['composeCover'], composeFrame!: VideoKit['composeFrame'], recordCompare!: VideoKit['recordCompare'], stampFor!: VideoKit['stampFor'], record!: VideoKit['record'], recordFrames!: VideoKit['recordFrames'], saveFile!: VideoKit['saveFile'], SIZE!: VideoKit['SIZE'], VIDEO_COPY!: VideoKit['VIDEO_COPY'], videoSupportHere!: VideoKit['videoSupportHere'];
 // (phase 4e: the single video is planned with singlePlan, the same call as the audit)
-let endCardOf!: VideoKit['endCardOf'], bacPeakText!: VideoKit['bacPeakText'], beatCtx!: VideoKit['beatCtx'], CMP_SHORT!: VideoKit['CMP_SHORT'], CMP_STOPS!: VideoKit['CMP_STOPS'], cmpName!: VideoKit['cmpName'], applyHook!: VideoKit['applyHook'], climaxFx!: VideoKit['climaxFx'], servingAmount!: VideoKit['servingAmount'], comparePlan!: VideoKit['comparePlan'], decafOf!: VideoKit['decafOf'], gaugesAt!: VideoKit['gaugesAt'], payoffMinOf!: VideoKit['payoffMinOf'], plainLatin!: VideoKit['plainLatin'], shortName!: VideoKit['shortName'], singlePlan!: VideoKit['singlePlan'], singleStops!: VideoKit['singleStops'], surgeOf!: VideoKit['surgeOf'], surpriseOf!: VideoKit['surpriseOf'];
+let cafGuessRevealT!: VideoKit['cafGuessRevealT'], endCardOf!: VideoKit['endCardOf'], bacPeakText!: VideoKit['bacPeakText'], beatCtx!: VideoKit['beatCtx'], CMP_SHORT!: VideoKit['CMP_SHORT'], CMP_STOPS!: VideoKit['CMP_STOPS'], cmpName!: VideoKit['cmpName'], applyHook!: VideoKit['applyHook'], climaxFx!: VideoKit['climaxFx'], servingAmount!: VideoKit['servingAmount'], comparePlan!: VideoKit['comparePlan'], decafOf!: VideoKit['decafOf'], gaugesAt!: VideoKit['gaugesAt'], payoffMinOf!: VideoKit['payoffMinOf'], plainLatin!: VideoKit['plainLatin'], shortName!: VideoKit['shortName'], singlePlan!: VideoKit['singlePlan'], singleStops!: VideoKit['singleStops'], surgeOf!: VideoKit['surgeOf'], surpriseOf!: VideoKit['surpriseOf'];
 let compareHookB!: VideoKit['compareHookB'], hookB!: VideoKit['hookB'], hookFor!: VideoKit['hookFor'], hookForCompare!: VideoKit['hookForCompare'], seedOf!: VideoKit['seedOf'];
 let captionFlags!: VideoKit['captionFlags'], captionsFor!: VideoKit['captionsFor'], PLATFORM_CUT!: VideoKit['PLATFORM_CUT'], PLATFORM_LABEL!: VideoKit['PLATFORM_LABEL'], PLATFORM_LENGTH!: VideoKit['PLATFORM_LENGTH'], PLATFORMS!: VideoKit['PLATFORMS'];
 let ORGAN_AT!: VideoKit['ORGAN_AT'], project!: VideoKit['project'], SIDE_X!: VideoKit['SIDE_X'], splitPose!: VideoKit['splitPose'];
@@ -59,7 +59,7 @@ let kitP: Promise<void> | null = null;
 /** Loads the video engine once (later calls share the same promise; a failed load is tried again next time). */
 const loadVideoKit = (): Promise<void> => (kitP ??= import('./video-kit').then((k) => {
   ({ narrationFor, arcFor, compareDiffs, compareFacts, factInOf, factLines, canEncode, composeCmpFrame, composeCover, composeFrame, recordCompare, stampFor, record, recordFrames, saveFile, SIZE, VIDEO_COPY, videoSupportHere,
-    endCardOf, bacPeakText, beatCtx, CMP_SHORT, CMP_STOPS, cmpName, applyHook, climaxFx, servingAmount, comparePlan, decafOf, gaugesAt, payoffMinOf, plainLatin, shortName, singlePlan, singleStops, surgeOf, surpriseOf,
+    endCardOf, bacPeakText, beatCtx, CMP_SHORT, CMP_STOPS, cmpName, applyHook, climaxFx, servingAmount, comparePlan, decafOf, gaugesAt, cafGuessRevealT, payoffMinOf, plainLatin, shortName, singlePlan, singleStops, surgeOf, surpriseOf,
     compareHookB, hookB, hookFor, hookForCompare, seedOf, captionFlags, captionsFor, PLATFORM_CUT, PLATFORM_LABEL, PLATFORM_LENGTH, PLATFORMS, ORGAN_AT, project, SIDE_X, splitPose, quietFrame, camSeedOf, beatChapter, beatOrgans, camPlanOf, camStyle, classOf, shotOf, splitShot, splitPlanOf,
     bodyGlowAt, cardNamed, riseOf, inText, isLightDrink, paletteAt, plainNote, plainSugar, SEG_FOCUS_V, whereCard, drawMomentCard, srtOf, teleScene, teleStart, teleStop, sceneOf, servingCard, questionImpactS, spineFor, spineStops } = k);
   SPLIT_OPENING = { focus: [], zoom: 'wide', pose: splitPose(1.62) };
@@ -609,6 +609,7 @@ export default function AppV4() {
   // 3D canvas sized to the video (1080×1920) while recording (.stage.recbox in v4.css)
   const vcue = useRef<ShotCue | null>(null);
   const recFr = useRef<VFrame | null>(null);
+  const recCafT = useRef(-Infinity); // (phase P2b, M1: until this time of the video the caffeine gauge says no number)
   const cmpCams = useRef<CmpCams | null>(null);
   const cmpOn = useRef(false); // the comparison video is being made
   const cmpRace = useRef<{ a: Float32Array; b: Float32Array } | null>(null); // the race out of the stomach (per minute)
@@ -685,7 +686,8 @@ export default function AppV4() {
     lights: systems.map((s) => ({ icon: ICON_OF[s.key], label: SHORT_OF[s.key], level: s.levels[Math.round(Math.min(1440, minute))] as 0 | 1 | 2 })),
     gauges: gaugesAt(built, Math.min(1440, minute), profile.glucoseUnit, peakNow !== null, /caffeine/i.test(recChapter.title), // (round 16: the caffeine moment shows caffeine)
       // (phase 4c: while a card is read, the where-callout only in the card's region of the body)
-      share?.state === 'rec' && recFr.current?.beat === 'hold' && (recFr.current.stop ?? 0) > 0 ? beatOrgans(recFr.current.title, beatChapter(story.chapters, recFr.current).focus).organs : undefined),
+      share?.state === 'rec' && recFr.current?.beat === 'hold' && (recFr.current.stop ?? 0) > 0 ? beatOrgans(recFr.current.title, beatChapter(story.chapters, recFr.current).focus).organs : undefined,
+      share?.state === 'rec' && (recFr.current?.t ?? Infinity) < recCafT.current),
     ...lifeOf(PRODUCT.name, built, minute, gaugesAt(built, Math.min(1440, minute), profile.glucoseUnit, peakNow !== null)),
     solid: /bite/i.test(story.chapters[0]?.title ?? ''),
     // round 14 (critic G-3): the end card's hero number, the main gauge at the video's climax (the same numbers)
@@ -746,7 +748,7 @@ export default function AppV4() {
     const [FW, FH] = SIZE[format];
     // frame-exact encoder where available (smooth on any computer), screen recording as a fallback; both follow the
     // same plan (video-plan.ts: reading-speed captions, 62-75 s or ≤ 30 s)
-    const plan = reelPlan();
+    const plan = reelPlan(); recCafT.current = cafGuessRevealT(plan);
     // phase 4: the camera's plan (its class's style and the whole-body orientation shot), the same the tests film
     const camPlan = camPlanOf(plan.frames, camStyle(classOf(built), camSeedOf(vSeed, built.energy.total)), story.chapters); // (phase 4b, M5: no organ held over SHOT_MAX_S)
     vcue.current = { shot: OPENING, start: OPENING, seed: vSeed, style: camPlan.style };
