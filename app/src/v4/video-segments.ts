@@ -637,7 +637,7 @@ function forYouCard(c: SpineIn, b: Budget, guessKey?: string): Cand | null {
   // (phase P2b, critique M7: "For a 70 kg adult / 19% of a day of 2,000 kcal" had nothing to do with the body: a "for
   // you" line says only what depends on the body the video is estimated for (its weight, its water, its bedtime);
   // forYouApplies says when one exists, and then every cut shows it)
-  if (N.waterMl && c.bodyWaterL && c.bodyWaterL > 5 && isDrinkSpine(c)) { const p = Math.round((1000 * N.waterMl.value) / (c.bodyWaterL * 1000)) / 10; if (p >= 0.1) tries.push([`${N.waterMl.text}: ${p}% of your body's water.`, ['live:bodyWater', ...(Math.abs((N.grams?.value ?? 0) - N.waterMl.value) <= 0.06 * N.waterMl.value ? [] : ['waterMl'])]]);  tries.push([`This drink adds ${p}% to your body's water.`, ['live:bodyWater']]); /* (the same without its ml, once they were said twice: PER_NUMBER_MAX) *//* (a water that is its serving says the serving) */ }
+  if (N.waterMl && c.bodyWaterL && c.bodyWaterL > 5 && isDrinkSpine(c)) { const p = Math.round((1000 * N.waterMl.value) / (c.bodyWaterL * 1000)) / 10; if (p >= 0.1) tries.push([`${N.waterMl.text}: ${p}% of your body's water.`, ['live:bodyWater', ...(Math.abs((N.grams?.value ?? 0) - N.waterMl.value) <= 0.06 * N.waterMl.value ? [] : ['waterMl'])]]);  tries.push([`Your body's water: ${p}% more from it.`, ['live:bodyWater']]); /* (the same without its ml, once they were said twice: PER_NUMBER_MAX) *//* (a water that is its serving says the serving) */ }
   // (a fact no card has said: never the same number twice in a row of cards)
   // (two foods of a class do not say the same "for you": the food's own seed picks among the ones that fit, the more
   // telling first: the alcohol's and the caffeine's before the day's share)
@@ -1023,9 +1023,8 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   if (ac) {
     b.take(ac.keys); lines[ac.line] = { kind: 'action', keys: ac.keys, grade: ac.grade, own: true, ...(actionSoWhat(ac.line) ? { soWhat: actionSoWhat(ac.line) } : {}) };
     const last = mins.filter((m) => m <= 1200), m = last.length ? last[last.length - 1] : mid;
-    // (a Short with alcohol: its first sip says the caffeine's warning too and its end frame the drive warning, its 30 s
-    // keep the answer at its moment: the one action is said with the answer, its second card)
-    // (a Short with alcohol and caffeine: its answer says the caffeine still in you, the one action said with it keeps the answer at its moment in 30 s)
+    // (a Short with alcohol and caffeine: its answer says the caffeine still in you, the one action said with it keeps
+    // the answer at its moment in 30 s; both are about the whole person, video-cam quietFrame)
     const rvAt = c.cut === 'short' && c.alcohol && c.caffeineMg >= 1 ? res.findIndex((x) => x.kind === 'reveal') : -1;
     if (rvAt >= 0) res[rvAt] = { ...res[rvAt], lines: [...(res[rvAt].lines ?? []), ac.line], must: 2 };
     else res.push({ min: at(Math.min(1390, m + Math.max(5, (1440 - m) * 0.25))), title: ACTION_TITLE, text: ac.line, lines: [ac.line], keep: true, must: 1, kind: 'action' });
