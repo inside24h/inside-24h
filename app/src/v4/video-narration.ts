@@ -379,7 +379,10 @@ const DEDUP = new Set<NarrId>(['card', 'beat', 'tease']);
 
 /** v23d: a line says a number an earlier line already said */
 export const saysAgain = (x: string, said: readonly { text: string }[]) => qtyOf(x).some((v) => said.some((o) => qtyOf(o.text).includes(v)));
-export function narrationFor(n: NarrIn): NarrLine[] {
+export function narrationFor(n0: NarrIn): NarrLine[] {
+  // (phase P2b, critique M8: in a v5 single video the voice says a number only with its card, what is said is what is
+  // shown: the pools' facts and the arc's twist with a number of their own are left out)
+  const n = n0, v5 = !!(n0.plan as { spine?: unknown }).spine && n0.kind !== 'compare';
   const { cues, seconds } = n.plan, s = n.seed;
   const at = (k: Cue['kind'], f?: (c: Cue) => boolean) => cues.filter((c) => c.kind === k && (!f || f(c))).map((c) => c.t);
   const impacts = [...at('peak'), ...at('verdict')].sort((a, b) => a - b);
@@ -454,6 +457,10 @@ export function narrationFor(n: NarrIn): NarrLine[] {
   if (gs && n.plan.spine) { const op = gs.options[gs.answer]; cands.push({ id: 'answer', t: n.plan.spine.revealT + 0.35, until: outro - 0.05, delay: 0.3, options: [`The answer is ${gs.letter}. Did you get it?`, `It's ${gs.letter}. Did you get it?`, `The answer is ${gs.letter}.`, `It's ${gs.letter}.`], source: '', must: true }); void op; /* (the letter only: its number is on screen, on the reveal itself) */ }
   // 2. the story cards, read as they come up (the hook's own words are not read twice)
   const spans = n.plan.frames ? cardSpans(n.plan.frames) : [];
+  // (phase P2b, critique M8: what is said is what is shown: in a v5 single video a line from the pools says a number only
+  // while a card on screen shows that number)
+  const numsIn = (x: string): string[] => Array.from(x.match(/\d+(?:[.,]\d+)?/g) ?? []);
+  const shownAt = (x: string, t: number) => !v5 || numsIn(x).every((v) => spans.some((sp) => sp.t0 <= t + 0.05 && sp.t1 >= t && numsIn(`${sp.a} ${sp.b ?? ''}`).includes(v)));
   const names = n.names ?? ['', ''];
   const spoken = hookOpts.includes(hookText) ? hookText : '';
   let prevA = '', prevB = '';
@@ -664,6 +671,8 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     // v21: no line that says again what an earlier one said ("Don't drive after drinking." … "Never drink and drive.")
     const ok = (x: string) => speakS(x) <= slot && wordsOf(x) <= SLOT_WORDS[c.id] && (cmp || !DEDUP.has(c.id) || !out.some((o) => o.id !== 'hook' && repeats(x, o.text)))
       && !(/\bdriv/i.test(x) && out.some((o) => /\bdriv/i.test(o.text))) // (the driving warning: said once)
+      // (phase P2b, critique M8: in a v5 video a beat, twist or setup from the pool says a number only while a card shows it)
+      && (c.id !== 'beat' && c.id !== 'twist' && c.id !== 'setup' || shownAt(x, t))
       && !(c.id === 'answer' && out.length > 0 && [...stems(x)].filter((w) => stems(out[out.length - 1].text).has(w)).length >= 2) // (v21b: not "One full day later. That's one full day…")
       && !(isFact(x) && t < revealOf(x)) // (a fact that would give the answer away: after it)
       && !(!cmp && c.id !== 'hook' && saysAgain(x, out)) // (v23d: no number twice in one video)
@@ -732,7 +741,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     const movable = (o: NarrLine, j: number) => j > i && o.id === 'beat' && o.t > t + 4;
     const prevBeat = out.filter((o, j) => !movable(o, j)).map((o) => o.text);
     // (the one that fills the pause best)
-    const fitsAny = (x: string) => speakS(x) <= slot && !(!cmp && saysAgain(x, out)) && !(/\bdriv/i.test(x) && out.some((o) => /\bdriv/i.test(o.text))) && !prevBeat.includes(shownText(x)) && fresh(out, x, t, nameWords) && !(t < revealOf(x));
+    const fitsAny = (x: string) => shownAt(x, t) && speakS(x) <= slot && !(!cmp && saysAgain(x, out)) && !(/\bdriv/i.test(x) && out.some((o) => /\bdriv/i.test(o.text))) && !prevBeat.includes(shownText(x)) && fresh(out, x, t, nameWords) && !(t < revealOf(x));
     const fits = (x: string) => fitsAny(x) && !(!cmp && saysAgain(x, out)) && !out.some((o) => o.id !== 'hook' && repeats(x, o.text)) && wordsOf(x) <= SLOT_WORDS.beat; // (v23: a filler's own length limit, too)
     // v23: after the peak, the arc's twist first (once); before it, the setup first
     const tw = twistL.length && !out.some((o) => o.id === 'twist') && peak !== undefined && (t > peak + IMPACT_POST_S || (n.plan.seconds < 35 && t > hookEnd)) && t < outro - 1
@@ -790,7 +799,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
         const e = out[i].t + speakS(out[i].text), nx = Math.min(out[i + 1]?.t ?? outro, outro), t = e + GAP_S + 0.05;
         if (e >= outro - 0.5 || hushed(t, nx)) continue;
         const slot = Math.min(clearSlot(t, nx - GAP_S), nx - GAP_S - t);
-        const x = pool.find((f) => speakS(f) <= slot && wordsOf(f) <= SLOT_WORDS.beat && !(t < revealOf(f)) && fresh(out, f, t, nameWords) && !(qtyOf(f).length > 0 && qtyOf(f).every((v) => out.some((o) => qtyOf(o.text).includes(v)))));
+        const x = pool.find((f) => shownAt(f, t) && speakS(f) <= slot && wordsOf(f) <= SLOT_WORDS.beat && !(t < revealOf(f)) && fresh(out, f, t, nameWords) && !(qtyOf(f).length > 0 && qtyOf(f).every((v) => out.some((o) => qtyOf(o.text).includes(v)))));
         if (x) { out.splice(i + 1, 0, { id: 'beat', t, slotS: slot, text: shownText(x), say: speakable(x), source: x }); done = true; }
       }
       // (else: in place of a number-free closing line, "Now you know.", after the answer: a contrast fits best)
@@ -801,7 +810,7 @@ export function narrationFor(n: NarrIn): NarrLine[] {
       // (else: a beat of the other side, when that side has another fact line)
       const other = out.filter((l) => l.id === 'beat' && factLine(l) && sideRe(1 - k).test(l.text) && !sideRe(k).test(l.text));
       if (!done && other.length > 1) for (const l of other) {
-        const x = pool.find((f) => speakS(f) <= l.slotS && wordsOf(f) <= SLOT_WORDS.beat && !(l.t < revealOf(f)) && fresh(out.filter((o) => o !== l), f, l.t, nameWords));
+        const x = pool.find((f) => shownAt(f, l.t) && speakS(f) <= l.slotS && wordsOf(f) <= SLOT_WORDS.beat && !(l.t < revealOf(f)) && fresh(out.filter((o) => o !== l), f, l.t, nameWords));
         if (x) { Object.assign(l, { text: shownText(x), say: speakable(x), source: x }); break; }
       }
     }
@@ -857,9 +866,9 @@ export function narrationFor(n: NarrIn): NarrLine[] {
     { const vb = variants(l.text).slice(1).find((y) => speakS(y) <= l.slotS && ![...stems(y)].some((w) => over.has(w))); if (vb) { Object.assign(l, { text: shownText(vb), say: speakable(vb) }); if (!overused(out, j, nameWords).length && !out.some((o, q) => q > j && o.t < l.t + VARIETY_S && overused(out, q, nameWords).length)) continue; } }
     const rest = out.filter((o) => o !== l);
     const once = (y: string) => !(/driv/i.test(y) && rest.some((o) => /driv/i.test(o.text)));
-    const x = beats().find((y) => once(y) && !(!cmp && saysAgain(y, rest)) && speakS(y) <= l.slotS && fresh(rest, y, l.t, nameWords) && !rest.some((o) => o.text === shownText(y)) && !(l.t < revealOf(y))
+    const x = beats().find((y) => once(y) && shownAt(y, l.t) && !(!cmp && saysAgain(y, rest)) && speakS(y) <= l.slotS && fresh(rest, y, l.t, nameWords) && !rest.some((o) => o.text === shownText(y)) && !(l.t < revealOf(y))
       && !(qtyOf(y).length > 0 && qtyOf(y).every((v) => rest.some((o) => qtyOf(o.text).includes(v)))))
-      ?? [...recall, ...facts].find((y) => once(y) && !(!cmp && saysAgain(y, rest)) && qtyOf(y).length > 0 && speakS(y) <= l.slotS && fresh(rest, y, l.t, nameWords) && !rest.some((o) => o.text === shownText(y) || repeats(y, o.text)) && !(l.t < revealOf(y))
+      ?? [...recall, ...facts].find((y) => once(y) && shownAt(y, l.t) && !(!cmp && saysAgain(y, rest)) && qtyOf(y).length > 0 && speakS(y) <= l.slotS && fresh(rest, y, l.t, nameWords) && !rest.some((o) => o.text === shownText(y) || repeats(y, o.text)) && !(l.t < revealOf(y))
         && !rest.some((o) => Math.abs(o.t - l.t) < RECALL_S / 2 && qtyOf(o.text).some((v) => qtyOf(y).includes(v))));
     if (x) Object.assign(l, { text: shownText(x), say: speakable(x), source: x });
   }

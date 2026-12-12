@@ -14,7 +14,7 @@
 import type { AxisKey, FoodStory, Level, StoryNumber, Surprise } from './story/types';
 import { AXIS_KEYS } from './story/types';
 import { RUBRIC } from './story/axes';
-import { guessOptions, limitsOf, numbersSeed, TRIVIAL } from './story/surprise';
+import { guessOptions, limitsOf, MIN_VALUE, numbersSeed, TRIVIAL } from './story/surprise';
 import { sourceShort } from './story/sourceNames';
 import { complianceHits, DRIVE_ANY, videoComplianceHits } from './story/compliance';
 import { TIPS } from '../content/tips';
@@ -111,14 +111,16 @@ export function cmpEndOf(axes: [{ label: string; word: string; tier: AxisTier }[
   // (always: the verdict, its one action, the warning with alcohol, the sources; then the most different axis, the guess's answer and
   // two more axes, each while it can still be read in CMP_END_MAX_S)
   // (a Short's 30 s: its guess's short answer is the payoff on the end frame, the verdict only when it still fits)
-  const lead: CmpEndLine[] = cut === 'short' && answer ? [{ kind: 'answer', text: answer }] : verdict ? [{ kind: 'verdict', text: verdict }] : [];
+  // (a Short: its answer and verdict were on screen in the story and the 24 h beat; its end frame says them again only
+  // when there is time, so the answer still comes in the video's second half, REVEAL_FROM)
+  const lead: CmpEndLine[] = cut === 'short' ? [] : verdict ? [{ kind: 'verdict', text: verdict }] : [];
   // (a side's own small number in place of a curve it has none of, "only 7 g of carbs", is always said: phase 4j)
-  const own = rows.filter((r) => r.words!.some((w) => /^only \d/.test(w))).slice(0, 1);
+  const own = rows.filter((r) => r.words!.some((w) => /^only \d/.test(w))).slice(0, cut === 'short' ? 0 : 1); // (a Short: when it fits)
   const must: CmpEndLine[] = [...own, ...lead, ...(action ? [{ kind: 'action', text: action } as CmpEndLine] : []), ...(alcohol && cut !== 'short' ? [{ kind: 'warn', text: DRIVE_WARN } as CmpEndLine] : []), { kind: 'sources', text: sources }];
   // (a Short's end frame has no blood alcohol number: its alcohol chips said the warning with every one; it says it again
   // only when there is time)
   const rest = rows.filter((r) => !own.includes(r));
-  const opt: CmpEndLine[] = [...(alcohol && cut === 'short' ? [{ kind: 'warn', text: DRIVE_WARN } as CmpEndLine] : []), ...rest.slice(0, 1), ...(cut === 'short' && answer ? (verdict ? [{ kind: 'verdict', text: verdict } as CmpEndLine] : []) : answer ? [{ kind: 'answer', text: answer } as CmpEndLine] : []), ...rest.slice(1, 3)];
+  const opt: CmpEndLine[] = [...(alcohol && cut === 'short' ? [{ kind: 'warn', text: DRIVE_WARN } as CmpEndLine] : []), ...rest.slice(0, 1), ...(answer ? [{ kind: 'answer', text: answer } as CmpEndLine] : []), ...(cut === 'short' && verdict ? [{ kind: 'verdict', text: verdict } as CmpEndLine] : []), ...rest.slice(1, 3)];
   let lines = must;
   for (const o of opt) { const next = [...lines, o]; if (need(next) <= CMP_END_MAX_S[cut] + 1e-9) lines = next; }
   const order: CmpEndLine['kind'][] = ['axis', 'answer', 'verdict', 'warn', 'action', 'sources'];
@@ -207,11 +209,11 @@ const GFORM: Record<string, GForm> = {
   energyDensity: { value: (n) => Math.round(n.value * 100), fmt: (v) => `${v} kcal`, max: 900, claim: (_n, v) => `${v} kcal in every 100 g.` },
   stomachHalfMin: { value: (n) => n.value, fmt: (v) => (v >= 120 ? h12(v) : `${v} min`), step: 5, claim: (n) => `Half has left your stomach after about ${n.text}.` },
   waterMl: { value: (n) => n.value, fmt: (v) => `${v} ml`, claim: (n) => `${n.text} of water${n.anchor ? ` ${n.anchor}` : ''}.` },
-  tgPeakH: { value: (n) => n.value, fmt: (v) => `${v} h`, decimals: true, max: 24, claim: (n) => `Fat in your blood is highest about ${n.text} after eating.` },
+  tgPeakH: { value: (n) => n.value, fmt: (v) => `${v} h`, decimals: true, max: 24, claim: (n) => `Blood fat is highest ${n.text} after eating.` },
   // (the model's own numbers that answer a hook's question; never a mmol/L on screen: the rise against your usual level)
-  sugarPct: { value: (n) => n.value, fmt: (v) => `+${v} %`, max: 400, claim: (_n, v) => `Blood sugar up about ${v} % over usual, in a typical body.` },
+  sugarPct: { value: (n) => n.value, fmt: (v) => `+${v} %`, max: 400, claim: (_n, v) => `Blood sugar up about ${v} % over usual.` },
   leftPct: { value: (n) => n.value, fmt: (v) => `${v} %`, max: 100, claim: (_n, v) => `${v} % of it has left your body after 24 hours.` },
-  bloodMin: { value: (n) => n.value, fmt: (v) => (v >= 120 ? h12(v) : `${v} min`), claim: (n) => `It is in your blood about ${n.text} after the first sip or bite.` },
+  bloodMin: { value: (n) => n.value, fmt: (v) => (v >= 120 ? h12(v) : `${v} min`), step: 5, claim: (n) => `It is in your blood about ${n.text} after the first sip or bite.` },
 };
 /** Questions for a hook that asks none (its line was a promise: "Watch where those 9 teaspoons go."), by the number
  *  they ask about; the food's own seed picks the wording, so no question is on more than a few percent of videos. */
@@ -220,7 +222,8 @@ export const QUESTION_POOL: Record<string, readonly string[]> = {
   sugarG: ['Guess: how much sugar?', 'Guess first: how much sugar is in it?', 'How many grams of sugar, do you think?', 'Can you guess its sugar?', 'Guess: how much sugar does it hold?', 'What would you guess: how much sugar?'],
   caffeineMg: ['Guess: how much caffeine?', 'Guess first: how much caffeine is in it?', 'How much caffeine, do you think?', 'Can you guess its caffeine?', 'Guess: how many milligrams of caffeine?', 'What would you guess: how much caffeine?'],
   // (phase P2b, critique M3: a question about bedtime says when it was had and when bedtime is: {at}, {bed})
-  caffeineAtBedMg: ['Had at {at}: how much is left at {bed}?', 'Had at {at}: what is left at {bed}?', 'Had at {at}: caffeine left at {bed}?', 'At {at}: how much is left at {bed}?', 'Had at {at}: how much remains at {bed}?'],
+  // (the cup's own dose first: two coffees ask apart by their own numbers, never by a salt; at most 10 words, text-audit)
+  caffeineAtBedMg: ['{mg} at {at}: how much at {bed}?', '{mg} at {at}: what is left by {bed}?', '{mg} at {at}: how much remains at {bed}?', 'Had {mg} at {at}: how much by {bed}?', '{mg} at {at}: what is left at {bed}?'],
   alcoholG: ['Guess: how much pure alcohol?', 'Guess first: how much alcohol is in it?', 'How much pure alcohol, do you think?', 'Can you guess its alcohol?', 'Guess: how many grams of alcohol?'],
   alcoholGoneMin: ['Guess: when is the alcohol gone?', 'Guess first: how long does the alcohol stay?', 'How long until it is gone, do you think?', 'Can you guess when it is gone?'],
   proteinG: ['Guess: how much protein?', 'Guess first: how much protein is in it?', 'How much protein, do you think?', 'Can you guess its protein?', 'Guess: how many grams of protein?', 'What would you guess: how much protein?'],
@@ -304,15 +307,18 @@ function guessFor(c: SpineIn, key: string, question: string, seed: number): Spin
   return g0;
 }
 /** Phase P2b (M1): the earliest minute of the day a guess's answer may happen (so the guess is held for a while). */
-export const GUESS_ANSWER_MIN = 12;
+export const GUESS_ANSWER_MIN = 40; // (the clock runs on through the early moments: an answer in the first half hour could not be revealed at its own minute)
 function guessFor0(c: SpineIn, key: string, question: string, seed: number): SpineGuess | null {
   const n = guessNumber(c, key), f = GFORM[key];
   if (!n || !f) return null;
-  const truth = f.decimals ? r1(f.value(n)) : Math.round(f.value(n));
+  // (phase P2b: a value said to its step, "60 min", never "58 min": video-text false precision)
+  // (minutes said in half hours from 90 min on, as fmt says them: "1.5 h / 2.5 h / 5.5 h", never a 2 h that was 135 min)
+  const step = (key === 'bloodMin' || key === 'stomachHalfMin') && f.value(n) >= 90 ? 30 : f.step;
+  const truth = step ? Math.max(step, Math.round(f.value(n) / step) * step) : f.decimals ? r1(f.value(n)) : Math.round(f.value(n));
   // (phase P2b, M2: fair options, physically possible, from the item's own numbers: guessOptions, limitsOf, numbersSeed;
   // `seed` stays in the mix only as the caller's)
   const lim = limitsOf(key, c.story.numbers), seedN = numbersSeed(c.story.numbers, `${c.name}|${key}`) ^ (seed >>> 0);
-  const g = guessOptions(truth, seedN, !!f.decimals, Math.min(f.max ?? Infinity, lim.max), lim.min, f.step ?? 0);
+  const g = guessOptions(truth, seedN, !!f.decimals, Math.min(f.max ?? Infinity, lim.max), lim.min, step ?? 0);
   if (!g) return null;
   // (the three options in one unit: "1 h / 2 h / 3.5 h", never "60 min / 2 h")
   let opts = g.opts.map(f.fmt) as [string, string, string];
@@ -384,7 +390,7 @@ function ownQuestion(c: SpineIn, key: string, q: string, stmt: string): string {
   const noun0 = spokenName(c.name).replace(/\s*\([^)]*\)/g, '').trim().split(/\s+/).pop()?.replace(/[^A-Za-z-]/g, '') ?? '';
   const noun = c.name.split(/[^A-Za-z-]+/).find((w) => w.toLowerCase() === noun0.toLowerCase()) ?? noun0.toLowerCase();
   const how = COMPACT_Q[key] && /^how (?:much|many) [a-z ]+\?$/.test(COMPACT_Q[key]) && noun.length > 2 ? `${COMPACT_Q[key].charAt(0).toUpperCase()}${COMPACT_Q[key].slice(1).replace(/\?$/, '')} ${/^how many/.test(COMPACT_Q[key]) ? 'are' : 'is'} in this ${noun}?` : '';
-  const NOUN_Q: Record<string, string> = { stomachHalfMin: `How soon does this ${noun} leave your stomach?`, bloodMin: `When is this ${noun} in your blood?`, caffeineAtBedMg: `How much caffeine of this ${noun} is left at bedtime?` };
+  const NOUN_Q: Record<string, string> = { stomachHalfMin: `How soon does this ${noun} leave your stomach?`, bloodMin: `When is this ${noun} in your blood?`, caffeineAtBedMg: `How much caffeine of this ${noun} is left at bedtime?`, energyDensity: `Kcal per 100 g of this ${noun}?` }; // (a drink has no bite to weigh: its name parts it from its class, video-sameness)
   const how2 = how || (noun.length > 2 ? NOUN_Q[key] ?? '' : '');
   return how2 && sayable(c.name, how2, c.cut) ? how2 : qIn;
 }
@@ -396,12 +402,14 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   const q = r.guess.question;
   // (one of the number's own wordings, by the food's own seed and its caffeine, so no one wording is on more than a few
   // percent of videos; the ones the voice can say in the hook's slot first)
-  const pool = QUESTION_POOL.caffeineAtBedMg.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at!)), fit = pool.filter((x) => sayable(c.name, x, c.cut));
+  const pool = QUESTION_POOL.caffeineAtBedMg.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at!).replace('{mg}', mgOf(c))), fit = pool.filter((x) => sayable(c.name, x, c.cut));
   const from = fit.length ? fit : pool, q2 = from[mix(wordSeed(c) ^ Math.round(c.caffeineMg)) % from.length];
   if (q === q2) return r;
   const hook = { ...r.hook, ...(r.hook.line1 === q ? { line1: q2 } : r.hook.line2 === q ? { line2: q2 } : {}) };
   return { hook, guess: { ...r.guess, question: q2 } };
 }
+/** The cup's caffeine as a question says it first ("63 mg"). */
+const mgOf = (c: SpineIn) => c.story.numbers.caffeineMg?.text ?? `${Math.round(c.caffeineMg)} mg`;
 /** Phase P2b (M1): the headline (the hook's other line) says the guess's answer, its number or a range that holds it. */
 function headlineSpoils(c: SpineIn, g: SpineGuess, stmt: string): boolean {
   const a = answerOf(c, g);
@@ -417,15 +425,15 @@ function guessOf0(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
     // wordings by the food's name, so two foods of a class do not ask alike, video-sameness.test)
     const key = cls ? CLASS_KEY[cls] : undefined, pool0 = key ? QUESTION_POOL[key] : undefined, hq = lines[qi].trim();
     const nh = wordSeed(c);
-    const qp = pool0 && !/\d/.test(hq) ? [hq, ...pool0.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon'))].filter((x) => sayable(c.name, x, c.cut)) : [hq];
+    const qp = pool0 && !/\d/.test(hq) ? [hq, ...pool0.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon').replace('{mg}', mgOf(c)))].filter((x) => sayable(c.name, x, c.cut)) : [hq];
     const q00 = qp.length ? qp[mix(nh) % qp.length] : hq;
     // (a question the voice cannot say with the food's name in the hook's slot: the number's shortest wording)
-    const fitQ = (x: string) => sayable(c.name, x, c.cut), short0 = pool0 ? pool0.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon')).filter(fitQ) : [];
+    const fitQ = (x: string) => sayable(c.name, x, c.cut), short0 = pool0 ? pool0.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon').replace('{mg}', mgOf(c))).filter(fitQ) : [];
     const q0 = fitQ(q00) || !pool0 || /\d/.test(q00) ? q00 : short0.length ? short0[mix(nh ^ 11) % short0.length] : q00; // (a pool question with the food's own number stays: its number parts it from its class)
     let q1 = key ? ownQuestion(c, key, q0, lines[1 - qi] ?? '') : '';
     // (a pool question that says the food's own number: one of the number's own wordings with another of its numbers
     // first, when there is one, so the class's videos do not ask in one template)
-    if (key && pool0 && /\d/.test(hq)) { const alt = pool0.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon')), a0 = alt[mix(nh ^ 7) % alt.length], a1 = ownQuestion(c, key, a0, lines[1 - qi] ?? ''); if (a1 !== a0 && mix(nh ^ 3) % 3 !== 0) q1 = a1; }
+    if (key && pool0 && /\d/.test(hq)) { const alt = pool0.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon').replace('{mg}', mgOf(c))), a0 = alt[mix(nh ^ 7) % alt.length], a1 = ownQuestion(c, key, a0, lines[1 - qi] ?? ''); if (a1 !== a0 && mix(nh ^ 3) % 3 !== 0) q1 = a1; }
     const q = q1 && sayable(c.name, q1, c.cut) ? q1 : q0, g = key ? guessFor(c, key, q, seed) : null;
     if (g && !headlineSpoils(c, g, lines[1 - qi] ?? '')) return { hook: { ...h, ...(qi === 0 ? { line1: q } : { line2: q }), answer: undefined }, guess: g };
   }
@@ -447,7 +455,7 @@ function guessOf0(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   for (const strict of [true, false]) for (const key of keys) {
     // (short enough that the voice says the food's name and the whole question in the hook's slot, video-variety)
     const pool = QUESTION_POOL[key], k0 = mix(wordSeed(c) ^ key.length) % pool.length, fits = (x: string) => sayable(c.name, x, c.cut);
-    const q0 = [...pool.slice(k0), ...pool.slice(0, k0)].map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon')).find(fits) ?? pool[k0].replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon');
+    const q0 = [...pool.slice(k0), ...pool.slice(0, k0)].map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon').replace('{mg}', mgOf(c))).find(fits) ?? pool[k0].replace('{bed}', c.bed).replace('{at}', c.at ?? 'noon').replace('{mg}', mgOf(c));
     // (phase P2b, M3: a question about bedtime says two times of day, so it may run a little over the hook's slot)
     if (strict && !fits(q0) && key !== 'caffeineAtBedMg') continue; // (no wording the voice can say in the hook's slot: another number to ask about)
     const q1 = ownQuestion(c, key, q0, lines[si] ?? ''), q = fits(q1) ? q1 : q0;
@@ -602,7 +610,8 @@ function numberCard(c: SpineIn, b: Budget, guessKey?: string, skip: ReadonlySet<
   // (phase P2b, M7: a number that tells nothing, "2.3 g protein: 5% of the Daily Value" for a beer, is no "number": it
   // must be telling, a surprise of its class (score >= NUMBER_MIN_SCORE), an everyday anchor, or 10 % of a day or more)
   const DVK: Record<string, string> = { proteinG: 'proteinDv', fiberG: 'fiberDv', satFatG: 'satFatDv', sodiumMg: 'sodiumDv', kcal: 'kcalPct' };
-  const telling = (sp: typeof order[number]) => (sp.score ?? 0) >= NUMBER_MIN_SCORE || !!s.numbers[sp.numberKey]?.anchor || (s.numbers[DVK[sp.numberKey]]?.value ?? 0) >= 10 || (s.numbers.kcal?.value ?? 0) < 20;
+  // (an anchor only for an amount worth one: "1.5 g ≈ ½ sugar cube" is no news, story/surprise MIN_VALUE)
+  const telling = (sp: typeof order[number]) => (sp.score ?? 0) >= NUMBER_MIN_SCORE || (!!s.numbers[sp.numberKey]?.anchor && (s.numbers[sp.numberKey]?.value ?? 0) >= ((MIN_VALUE as Record<string, number>)[sp.numberKey] ?? 0)) || (s.numbers[DVK[sp.numberKey]]?.value ?? 0) >= 10 || (s.numbers.kcal?.value ?? 0) < 20;
   for (const sp of order) {
     const n = s.numbers[sp.numberKey];
     if (!n || !telling(sp)) continue;
@@ -628,7 +637,7 @@ function forYouCard(c: SpineIn, b: Budget, guessKey?: string): Cand | null {
   // (phase P2b, critique M7: "For a 70 kg adult / 19% of a day of 2,000 kcal" had nothing to do with the body: a "for
   // you" line says only what depends on the body the video is estimated for (its weight, its water, its bedtime);
   // forYouApplies says when one exists, and then every cut shows it)
-  if (N.waterMl && c.bodyWaterL && c.bodyWaterL > 5 && isDrinkSpine(c)) { const p = Math.round((1000 * N.waterMl.value) / (c.bodyWaterL * 1000)) / 10; if (p >= 0.1) tries.push([`${N.waterMl.text}: ${p}% of your body's water.`, ['live:bodyWater', ...(Math.abs((N.grams?.value ?? 0) - N.waterMl.value) <= 0.06 * N.waterMl.value ? [] : ['waterMl'])]]);  tries.push([`It adds ${p}% to your body's water.`, ['live:bodyWater']]); /* (the same without its ml, once they were said twice: PER_NUMBER_MAX) *//* (a water that is its serving says the serving) */ }
+  if (N.waterMl && c.bodyWaterL && c.bodyWaterL > 5 && isDrinkSpine(c)) { const p = Math.round((1000 * N.waterMl.value) / (c.bodyWaterL * 1000)) / 10; if (p >= 0.1) tries.push([`${N.waterMl.text}: ${p}% of your body's water.`, ['live:bodyWater', ...(Math.abs((N.grams?.value ?? 0) - N.waterMl.value) <= 0.06 * N.waterMl.value ? [] : ['waterMl'])]]);  tries.push([`This drink adds ${p}% to your body's water.`, ['live:bodyWater']]); /* (the same without its ml, once they were said twice: PER_NUMBER_MAX) *//* (a water that is its serving says the serving) */ }
   // (a fact no card has said: never the same number twice in a row of cards)
   // (two foods of a class do not say the same "for you": the food's own seed picks among the ones that fit, the more
   // telling first: the alcohol's and the caffeine's before the day's share)
@@ -953,10 +962,12 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     lines[g.claim] = { kind: 'reveal', keys: [g.key], grade: g.grade };
     // (M11: read at 0.3 s a word + 0.5 s: its kicker, the big option on the curve panel and the claim, plus the fades)
     const words = `${REVEAL_TITLE}: ${g.letter} ${g.options[g.answer]} ${g.claim}`.split(/\s+/).filter(Boolean).length;
-    const rv: StopIn = { min: at(ans.min), title: `${REVEAL_TITLE}: ${g.letter}`, text: g.claim, lines: [g.claim], keep: true, must: 1, kind: 'reveal', minS: REVEAL_READ(words) + 0.15 };
+    // (just before a moment of the story at the answer's own minute, never after its cards: the clock moves through them)
+    const atBefore = (m: number) => { const taken = new Set(res.map((x) => Math.round(x.min * 10))); let k = Math.round(m * 10); if (taken.has(k)) { k--; while (taken.has(k) && k > 1) k--; } return k / 10; };
+    const rv: StopIn = { min: atBefore(ans.min), title: `${REVEAL_TITLE}: ${g.letter}`, text: g.claim, lines: [g.claim], keep: true, must: 1, kind: 'reveal', minS: REVEAL_READ(words) + 0.3 };
     // (a Short: a moment of the story at the answer's own minute, within a few minutes, IS the answer's moment: the reveal
     // takes its place, so the camera does not hold one organ for both, past the Short's region cap)
-    const same = c.cut === 'short' ? res.findIndex((st) => st.min > 0 && Math.abs(st.min - ans.min) <= 12 && !(st.lines ?? []).some((l) => SAFETY.test(l))) : -1;
+    const same = res.findIndex((st) => st.min > 0 && Math.abs(st.min - ans.min) <= (c.cut === 'short' ? 12 : 2) && !(st.lines ?? []).some((l) => SAFETY.test(l)));
     if (same >= 0) res[same] = { ...rv, lines: [g.claim], min: res[same].min };
     else res.push({ ...rv, lines: [g.claim] });
     sp.answer = { key: g.key, min: ans.min, option: g.options[g.answer], letter: g.letter, value: ans.value, unit: ans.unit };
@@ -998,12 +1009,13 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   // (phase P2b, critique M7: what it means for you is in every cut whenever a line of it depends on the body the video is
   // estimated for; a Short says it where it has room, and its reveal names that body: guessFor)
   {
-    const fy = c.cut === 'short' && sp.end.lines?.some((l) => l.kind === 'after' && /^For an? \d+ kg /.test(l.text)) ? null : forYouCard(c, b, sp.guess?.key);
+    // (a Short with alcohol: its reveal names the body, "About 3 h for a 70 kg adult", M7)
+    const fy = c.cut === 'short' && c.alcohol && !!sp.guess?.claim.includes(`for ${s.body.label}`) ? null : c.cut === 'short' && sp.end.lines?.some((l) => l.kind === 'after' && /^For an? \d+ kg /.test(l.text)) ? null : forYouCard(c, b, sp.guess?.key);
     // (a Short: what it means for you comes just before the answer when a moment on one organ stands right before it, so
     // the camera does not hold that organ through both, phase P2b; else where the food's own seed puts it, before or after)
     const fyMin = () => {
       if (ans && c.cut === 'short') { const prev = res.filter((x) => x.kind !== 'reveal' && x.min > 0 && x.min < ans.min).sort((p, q) => q.min - p.min)[0]; if (prev && ans.min - prev.min <= 25) return at(Math.max(prev.min + 1, ans.min - 6)); }
-      return ans && (wordSeed(c) & 1) ? at(Math.min(1390, ans.min + 25)) : atS(after(q2));
+      { const k = wordSeed(c) % 3; return ans && k === 1 ? at(Math.min(1390, ans.min + 25)) : ans && k === 2 ? at(Math.min(1390, ans.min + 150)) : atS(after(q2)); }
     };
     if (fy) { b.take(fy[1]); lines[fy[0]] = { kind: 'forYou', keys: fy[1], grade: gradeOf(s, fy[1]), own: true, ...(forYouSoWhat(fy[0]) ? { soWhat: forYouSoWhat(fy[0]) } : {}) }; res.push({ min: fyMin(), title: `For ${s.body.label}`, text: fy[0], lines: [fy[0]], keep: true, must: 1, kind: 'forYou' }); }
   }
@@ -1011,7 +1023,12 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   if (ac) {
     b.take(ac.keys); lines[ac.line] = { kind: 'action', keys: ac.keys, grade: ac.grade, own: true, ...(actionSoWhat(ac.line) ? { soWhat: actionSoWhat(ac.line) } : {}) };
     const last = mins.filter((m) => m <= 1200), m = last.length ? last[last.length - 1] : mid;
-    res.push({ min: at(Math.min(1390, m + Math.max(5, (1440 - m) * 0.25))), title: ACTION_TITLE, text: ac.line, lines: [ac.line], keep: true, must: 1, kind: 'action' });
+    // (a Short with alcohol: its first sip says the caffeine's warning too and its end frame the drive warning, its 30 s
+    // keep the answer at its moment: the one action is said with the answer, its second card)
+    // (a Short with alcohol and caffeine: its answer says the caffeine still in you, the one action said with it keeps the answer at its moment in 30 s)
+    const rvAt = c.cut === 'short' && c.alcohol && c.caffeineMg >= 1 ? res.findIndex((x) => x.kind === 'reveal') : -1;
+    if (rvAt >= 0) res[rvAt] = { ...res[rvAt], lines: [...(res[rvAt].lines ?? []), ac.line], must: 2 };
+    else res.push({ min: at(Math.min(1390, m + Math.max(5, (1440 - m) * 0.25))), title: ACTION_TITLE, text: ac.line, lines: [ac.line], keep: true, must: 1, kind: 'action' });
   }
   // (phase P2b, critique M11: the honest count of what a viewer learns is the measure now, not every gauge reading; a
   // longer cut fills its time with more of the food's own telling numbers and the cheat sheet the end frame no longer
@@ -1213,7 +1230,7 @@ export function answerOf(c: SpineIn, g: SpineGuess): AnswerAt | null {
   // (a number that is in the food from the first bite, its kcal or its protein, is all "in you" once the body has taken it
   // up; its reveal waits for the story's last moment before the action, so the guess stays open while the story runs)
   const lastStory = Math.max(0, ...c.chapters.map((x) => x.min).filter((m) => m > 0 && m <= 1200));
-  const min = byKey[g.key] ?? Math.max(absorbed90 ?? 60, lastStory);
+  const min = byKey[g.key] ?? Math.min(1380, Math.max(absorbed90 ?? 60, lastStory) + 90); // (after the story's last moment, when the food is in the body: never on the same organ as it)
   if (!(min >= 1 && min <= 1440)) return null;
   return { min: Math.min(1380, min), value, unit };
 }

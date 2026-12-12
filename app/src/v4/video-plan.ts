@@ -350,7 +350,9 @@ export function stopValue(s: StopIn): number {
  *  toU/fromU map minutes to the app's day position (the clock is not linear: early minutes get more room). */
 export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => number, fromU: (u: number) => number, fx: PlanFx = {}): Plan {
   // (phase P2b, M11: a brisk plan reads its cards at the readable floor)
-  const readSeconds = (t: string, first = false) => (fx.brisk ? briskSeconds(t, first, !!fx.tight) : readSecondsRelaxed(t, first));
+  // (owner decision 2026-12-10, readability first: every card meets the READ rule, never the faster floor; PlanFx.brisk
+  // and .tight are kept for a caller's API only and change nothing)
+  const readSeconds = (t: string, first = false) => readSecondsRelaxed(t, first);
   // one stop per minute (the later chapter wins, as on screen), in order, inside the day
   const byMin = new Map<number, StopIn>();
   for (const s of stopsIn) byMin.set(Math.max(0, Math.min(1440, s.min)), { ...s, min: Math.max(0, Math.min(1440, s.min)) });
@@ -454,7 +456,7 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
   const pagesFor = () => chosen.map((_s, i) => sents[i].slice(0, Math.max(1, used[i])));
   // (phase P2b: the first moment keeps the relaxed reading time even in a brisk plan: the voice says the hook's question over it)
   // (a brisk Short's first card: the relaxed time less PlanFx.firstTrimS, never under the readable floor; the hook's question is said over it)
-  const firstRead = (t: string, f = false) => (fx.brisk && cut === 'short' ? Math.max(readSeconds(t, f), readSecondsRelaxed(t, f) - (fx.firstTrimS ?? 0)) : readSecondsRelaxed(t, f));
+  const firstRead = (t: string, f = false) => readSecondsRelaxed(t, f);
   const stopS = (pp: string[], first = false) => pp.reduce((a, p, j) => a + (first ? firstRead : readSeconds)(p, j === 0), 0);
   // (phase 4e: the glides made lulls, by the minute they lead to: they last at least LULL_S)
   const lulls = new Set<number>(fx.lullsAt ?? []);

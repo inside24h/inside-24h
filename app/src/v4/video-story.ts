@@ -771,7 +771,7 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
     const pk = pi >= 0 ? plan.cues[pi] : undefined;
     // (phase P2b: a Short whose readable end frame takes its last seconds: the answer's moment ends before REVEAL_FROM;
     // the answer then waits to that moment's last held second, as long as that is in the second half)
-    if (pk) { const held = plan.frames.filter((x) => x.phase === 'main' && (x.beat === 'hold' || x.beat === 'end') && x.stop === pk.data?.v); const last = held[held.length - 1]; if (last && last.t < want && last.t - 0.2 >= 0.5 * plan.seconds) want = last.t - 0.2; }
+    if (pk) { const held = plan.frames.filter((x) => x.phase === 'main' && (x.beat === 'hold' || x.beat === 'end') && x.stop === pk.data?.v); const last = held[held.length - 1]; if (last && last.t < want && last.t - 0.2 >= REVEAL_FROM * plan.seconds) want = last.t - 0.2; }
     if (pk && pk.t < want) {
       const f = plan.frames.find((x) => x.t >= want);
       if (f && f.phase === 'main' && (f.beat === 'hold' || f.beat === 'end') && f.stop === pk.data?.v) {
@@ -904,7 +904,7 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
       let done = false;
       for (const m of ms.slice(0, 4)) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, lullsAt: [m] }); if (okAlt(alt)) { plan = alt; done = true; break; } }
       // (phase P2b: a brisk plan's longer stays may need two lulls: one in each half of the stay)
-      if (!done && cut !== 'short') for (let i = 0; i < Math.min(4, ms.length) && !done; i++) for (let j = i + 1; j < Math.min(5, ms.length) && !done; j++) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, lullsAt: [ms[i], ms[j]] }); if (okAlt(alt)) { plan = alt; done = true; } }
+      if (!done) for (let i = 0; i < Math.min(4, ms.length) && !done; i++) for (let j = i + 1; j < Math.min(5, ms.length) && !done; j++) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...fx1, perceive, lullsAt: [ms[i], ms[j]] }); if (okAlt(alt)) { plan = alt; done = true; } }
     }
     // (phase P2b: a brisk Short, its first card held a little shorter, never under the reading floor, while the hook's
     // question is still said before the first impact)

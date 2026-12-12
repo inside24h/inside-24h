@@ -430,6 +430,10 @@ export const SPINE = {
   // reading over the whole video, 2.5-3x too many. Acceptance: a MEDIAN of 3.0 honest facts per format (singles,
   // comparisons, long cuts, each measured on its own), and every video at least 2.0, as the reading floor, 0.3 s a word +
   // 0.5 s, and the owner's lengths do not let a sparse food reach 3.0)
+  // (owner decision 2026-12-10, "readability over density": the READ rule, 14 chars/s, text-audit, wins over brisk pages;
+  // the LONG cut, its honest median measured under READ (2.78 on the fast sample, 2.85 over all 496 items), is accepted
+  // at LONG_FACTS_MEDIAN; singles and comparisons keep FACTS_MEDIAN, every video FACTS_PER_10S. No other threshold moved.)
+  LONG_FACTS_MEDIAN: 2.75,
   FACTS_PER_10S: 2.0, FACTS_MEDIAN: 3.0, ITEM_SHARE: 0.7, GENERIC_MAX: 0.15, QUESTION_BY_S: 1.0, GUESS_BY_S: 3.0, REVEAL_WINDOW_S: 3.0,
   END_MIN_S: 2.5, PER_NUMBER_MAX: 2, ACTIONS_MIN: 1, EVENT_GAP_S: 3.0, BAC_ROW_LINES: 2, LEGAL_MAX: 0.12,
 } as const;
