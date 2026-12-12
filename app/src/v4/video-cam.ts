@@ -271,7 +271,7 @@ export const regionMaxS = (seconds: number) => (seconds > 56 ? 12 : seconds > 33
 export const PIPE_TO = [0.7, 0.8, 0.86, 0.92, 1] as const;
 /** With `pipe` 1 the first moment never reaches the stomach (the glide does) and stays a little longer in the mouth. */
 export const PIPE_HEAD_S = 0.36;
-export const SAFETY_CARD = /breath test|\bdrive\b/i;
+export const SAFETY_CARD = /breath test|(?:^|[^a-z])drive(?![a-z])|masks drowsiness/i; // (phase P2b: the caffeine-with-alcohol warning is about the whole person too)
 /** Phase P2: the v5 spine's action ("Try this") and what it means for you ("For a 70 kg adult", video-segments
  *  spineStops) are about the whole person, no organ: their cards are quiet, the camera shows the whole body. */
 export const SPINE_TITLE = /^(?:Try this|Good to know|For an? \d+ kg [a-z]+)$/; // (the number keeps its moment's organ: same-class videos are not filmed alike)
@@ -284,6 +284,8 @@ export const quietFrame = (fr: { beat?: string; cap?: string; lull?: boolean; ti
 export function topicRegion(fr: ShotFrame & { hk?: number; pipe?: number; next?: { min: number; title: string } }, chapters: { min: number; title: string; focus?: string | null }[]): string {
   if (fr.phase !== 'main' || fr.beat === 'teaser' || fr.beat === 'rewind' || fr.beat === 'end') return ''; // (the 24 h beat draws no card: plateA 0)
   // (the first bite / sip names no organ: the food is followed down, mouth, food pipe, stomach, and lit where it is)
+  // (a safety card is about the whole person, even over the first sip, phase P2b: no region of its own)
+  if (quietFrame(fr) && !!fr.cap && SAFETY_CARD.test(fr.cap)) return '';
   if ((fr.stop ?? 0) === 0 && (fr.beat === 'hold' || fr.beat === 'hook')) return frameRegion(fr, chapters);
   if (quietFrame(fr)) return '';
   const title = fr.beat === 'glide' ? fr.next?.title : fr.cap ? fr.title : undefined, stop = fr.beat === 'glide' ? fr.next?.min : fr.stop;
@@ -452,6 +454,9 @@ export function shotOf(fr: FrameLike | null | undefined, beat: (string | null | 
   const known = beat.filter((x): x is string => !!x && !!ORGAN_AT[x]);
   // the cold open: on the organ of the peak (the chapter's focus at that minute)
   if (fr.beat === 'teaser') return { focus: known.length ? known.slice(0, 1) : lead && ORGAN_AT[lead] ? [lead] : [], zoom: 'mid' };
+  // (phase P2b: a safety card over the first sip, "Caffeine masks drowsiness, not impairment.", is about the whole
+  // person: the whole body, so the first moment is not one long stay on the upper body)
+  if ((fr.stop ?? 0) === 0 && fr.beat === 'hold' && !!fr.cap && SAFETY_CARD.test(fr.cap)) return { focus: [], zoom: 'wide', tight: idleDrift(fr) ?? 0 };
   // the first sip / bite: follow it down, mouth → food pipe → stomach (the hook is the first part of it)
   if ((fr.stop ?? 0) === 0 && (fr.beat === 'hook' || fr.beat === 'hold')) {
     const h = fr.hk ?? 0;

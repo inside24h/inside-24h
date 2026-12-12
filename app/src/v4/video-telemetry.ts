@@ -7,7 +7,7 @@
 // for it (AppV4 #render=, scripts/render-sample.mjs writes <video>.timeline.json); the unit tests record it from the
 // SAME drawing functions in a headless frame loop (video-telemetry.test.ts), and both are judged by checkTimeline here
 // (scripts/qc-render.mjs bundles this file), so the tests and the rendered videos can no longer disagree.
-import { perceivedRuns, regionMaxS, REGION, regionOf, topicRegion, type Shot } from './video-cam';
+import { perceivedRuns, regionMaxS, REGION, regionOf, SAFETY_CARD, topicRegion, type Shot } from './video-cam';
 import { cardNamed, DRIVE_WARN, SEG_FOCUS_V } from './video-body';
 import { DRIVE_ANY as DRIVE_ANY_LEX } from './story/compliance';
 import { hookAnswerIssue } from './video-hook';
@@ -123,7 +123,8 @@ export function sceneOf(fr: { phase: string; beat?: string; stop?: number; m: nu
   // (the 24 h beat counts as well: what the camera frames then is seen; it has no card and lights no organ for one)
   const main = fr.phase === 'main' && fr.beat !== 'teaser' && fr.beat !== 'rewind', day = fr.beat === 'end';
   const named = day ? [] : cardNamed(fr as Parameters<typeof cardNamed>[0]);
-  const first = main && !day && (fr.stop ?? 0) === 0 && lead ? SEG_FOCUS_V[lead as keyof typeof SEG_FOCUS_V] : undefined;
+  // (phase P2b: a safety card over the first sip is filmed on the whole body, video-cam shotOf: where the drink is is not shown then)
+  const first = main && !day && (fr.stop ?? 0) === 0 && lead && !(fr.beat === 'hold' && !!fr.cap && SAFETY_CARD.test(fr.cap)) ? SEG_FOCUS_V[lead as keyof typeof SEG_FOCUS_V] : undefined;
   return { shot: !main ? '' : shot.zoom === 'wide' || shot.zoom === 'body' || !shot.focus.length ? 'body' : regionOf(shot.focus), lit: main ? named : [],
     topic: main ? topicRegion(fr as Parameters<typeof topicRegion>[0], chapters) : '', ...(first ? { lead: first } : {}) };
 }
