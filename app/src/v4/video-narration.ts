@@ -185,7 +185,8 @@ const CLIMAX = {
 const DAY = ['One full day later.', 'Twenty-four hours later.', 'A day later.', 'Fast forward a full day.', 'And a whole day later?', 'Next day.'] as const;
 const LOOP = { sip: ['From the first sip.', 'Back to the start.', 'Watch it again.', 'One more time?'], bite: ['From the first bite.', 'Back to the start.', 'Watch it again.', 'One more time?'] } as const;
 /** Phase 4f: the number-free close said another way, when "Every bite, accounted for." would say a word a third time. */
-const CLOSE_ALT = { sip: ['Every sip, traced to the end.', 'The whole journey, start to finish.'], bite: ['Every bite, traced to the end.', 'The whole journey, start to finish.'] } as const;
+// (phase P2b, full tier, variety: a short one too, for a close with little room)
+const CLOSE_ALT = { sip: ['Every sip, traced to the end.', 'The whole journey, start to finish.', 'Traced to the end.'], bite: ['Every bite, traced to the end.', 'The whole journey, start to finish.', 'Traced to the end.'] } as const;
 const ANSWER_FALLBACK = { single: ["That's one full day inside you.", 'Now you know where it goes.', 'One day, inside you.'], compare: ['Now you know the difference.', 'Now you know.'] } as const;
 /** v19: the most words a line may have in each slot (short and spoken: a viewer hears it once). */
 export const SLOT_WORDS: Record<NarrId, number> = { hook: 18, card: 16, beat: 12, setup: 14, tease: 12, climax: 14, twist: 15, payoff: 14, day: 6, answer: 14, loop: 5, seg: 12 };
@@ -657,6 +658,9 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   const axSaid = endLs.filter((l) => l.kind === 'axis').map((l) => `${l.label}: ${l.text.toLowerCase()}.`);
   // (a comparison's end frame: the warning it shows with alcohol, and its call to action, words that are on it)
   if (cmp && (n.plan as { cmp5?: { end?: unknown } }).cmp5?.end) {
+    // (phase P2b, full tier, retention: a Short's end frame is too brief for the lines below, 3 s silent after its answer:
+    // a short line right after the answer, words that ask nothing new)
+    cands.push({ id: 'seg', t: outro + 1.0, until: end - TAIL_S - 1.6, delay: 2.5, options: ['Take a second to compare.', 'Save it for later.'], source: '' });
     cands.push({ id: 'seg', t: outro + 3.5, until: end - TAIL_S - 2.4, delay: 2.0, options: [...(n.alcohol ? ['Never safe to drive after drinking.'] : []), 'Pause here to read it all.'], source: '' });
     cands.push({ id: 'seg', t: outro + 6.3, until: end - TAIL_S - 2.4, delay: 1.5, options: ['Pause here to read it all.', 'Save it to read again.'], source: '' });
     cands.push({ id: 'seg', t: outro + 9.0, until: end - TAIL_S - 2.4, delay: 1.5, options: [n.guess ? 'Did you guess right?' : 'Which one would you pick?'], source: '' });
@@ -667,7 +671,9 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     // (then a line its caption can carry in the band the end frame keeps free: no claim of its own)
     cands.push({ id: 'seg', t: outro + 3.6, until: end - TAIL_S - 2.4, delay: 1.5, options: ['Pause here to read it all.', 'Save it to read again.'], source: '' }); void two;
   }
-  cands.sort((p, q) => p.t - q.t);
+  // (phase P2b, full tier, retention: a comparison's end frame stood 4-5 s silent, its loop line placed first and the
+  // lines over the end frame left without room: the loop line is placed last, at the end in any case)
+  cands.sort((p, q) => (cmp ? Number(p.id === 'loop') - Number(q.id === 'loop') : 0) || p.t - q.t);
   const out: NarrLine[] = [];
   const isFact = (x: string) => facts.some((f) => f === x || variants(f).includes(x));
   const filler = (x: string) => isPoolBeat(x) || isFact(x);
@@ -696,7 +702,9 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     // (v21c: the card said another way comes before any filler)
     // (v23: the setup, the striking number, before the first impact, once)
     const setupFirst = c.id === 'beat' && (peak === undefined || t < peak) && !out.some((o) => setupL.includes(o.text)) ? setupL : [];
-    const opts = c.id === 'answer' ? [...c.options] : [...setupFirst, ...(c.pref ?? []), ...own, ...own.filter((x) => !fastQ || (!x.includes(fastQ.slice(0, -1)) && !(fastShort && x.includes(fastShort)))).flatMap((x) => variants(x).slice(1)), ...c.options.filter(filler)]; // (the closing line is said as written)
+    // (phase P2b, full tier, retention: a comparison's long answer, said by a slower voice, ran past its slot and was left
+    // out: the answers that fit with room come first)
+    const opts = c.id === 'answer' ? (cmp ? [...c.options.filter((x) => speakS(x) * 1.2 <= slot), ...c.options] : [...c.options]) : [...setupFirst, ...(c.pref ?? []), ...own, ...own.filter((x) => !fastQ || (!x.includes(fastQ.slice(0, -1)) && !(fastShort && x.includes(fastShort)))).flatMap((x) => variants(x).slice(1)), ...c.options.filter(filler)]; // (the closing line is said as written)
     // (phase 4k: the card that answers the hook is read later in any case: a line before it leaves its words free, so
     // no word comes a third time within VARIETY_S, e.g. "blood" before "Blood fat is highest around now.")
     const ahead = c.pay ? out : [...out, ...cands.filter((p) => p.pay && p.t > c.t + 1e-6 && p.t < t + VARIETY_S).map((p) => ({ t: p.t, text: p.options[p.options.length > 1 && /^From your first/.test(p.options[0]) ? 1 : 0] ?? '' } as NarrLine))];
@@ -909,8 +917,11 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // it said another way ("Your blood sugar climbs to its peak." → "It climbs to its peak.", the card still read), else
   // the close another way, one that keeps its number when it said one
   if (!cmp) {
-    const k = out.findIndex((o) => o.id === 'answer'), l = out[k];
-    const overAt = () => [...new Set(out.flatMap((o, q) => (q >= k && o.t < l.t + VARIETY_S ? overused(out, q, nameWords) : [])))];
+    // (phase P2b: the close, the last answer line: a v5 reveal says "The answer is B." as an answer line before it)
+    const k = out.map((o) => o.id).lastIndexOf('answer'), l = out[k];
+    // (phase P2b, full tier: measured over a second more than VARIETY_S: the lines after it may still move a little
+    // earlier, the loop line's and the end frame's)
+    const overAt = () => [...new Set(out.flatMap((o, q) => (q >= k && o.t < l.t + VARIETY_S ? overused(out.map((x, j) => (j === q ? x : { ...x, t: x.t + (x.t < o.t ? 1 : 0) })), q, nameWords) : [])))];
     let over = l ? overAt() : [];
     if (over.length) {
       for (const o of out) if (o !== l && o.id !== 'hook' && o.t < l.t && l.t - o.t < VARIETY_S && [...stems(o.text)].some((w) => over.includes(w))) {

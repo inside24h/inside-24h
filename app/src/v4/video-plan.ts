@@ -558,7 +558,9 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
     starts.forEach((st, k) => { const d = Math.abs(st / tot - 0.47); if (k > 0 && st / tot >= 0.38 && st / tot <= 0.6 && d < best) { best = d; i = k; } });
     const turn = i < 0 ? undefined : chosen.slice(i + 1).find((c) => stopValue(c) >= 3 && TEASE_OK.test(c.title) && c.title.trim().split(/\s+/).length <= 3);
     if (i >= 0 && turn) {
-      const card = teaseCard(turn.title.trim()), withIt = [...pages[i].slice(0, Math.max(1, pages[i].length - (pages[i].length >= 2 ? 1 : 0))), card];
+      // (phase P2b: never in place of a card the moment must say, its `must`: the answer's second card, "Alcohol gone; 8 mg
+      // caffeine: still in you.", stays)
+      const card = teaseCard(turn.title.trim()), withIt = [...pages[i].slice(0, Math.max(1, chosen[i].must ?? 0, pages[i].length - (pages[i].length >= 2 ? 1 : 0))), card];
       const next = pages.map((p, k) => (k === i ? withIt : p));
       if (total(next) <= lim.max) pages = next;
     }
@@ -1384,11 +1386,16 @@ export function withSpine(plan: Plan, sp: import('./video-segments').Spine, live
     if (!own && fs[i].t < revealT) while (ci < sp.chips.length && givesAnswer(sp.chips[ci].text)) ci++;
     const c = own ? null : sp.chips[ci];
     if (c) { if (ci !== chip) sp.chips.splice(chip, 0, ...sp.chips.splice(ci, 1)); chip++; }
+    let said = false;
     for (let k = i; k < j; k++) {
       const x = (own ? own(fs[k].m) : null) ?? c ?? live?.(fs[k].m) ?? null;
       if (!x) continue;
-      fs[k].gtitle = x.title; fs[k].gcap = x.text; fs[k].gA = Math.min(1, (k - i + 1) / nIn, (j - k) / nOut);
+      fs[k].gtitle = x.title; fs[k].gcap = x.text; fs[k].gA = Math.min(1, (k - i + 1) / nIn, (j - k) / nOut); said = true;
     }
+    // (phase P2b, full tier "no card": a lull with nothing left to say, no chip and no live value, keeps the NEXT chip of
+    // its glide all through, as a glide does: never 2 s and more without a card or the chip)
+    const nx = fs[j]?.phase === 'main' && fs[j].beat === 'glide' ? fs[j].next : undefined;
+    if (!said && nx) for (let k = i; k < j; k++) fs[k].next = nx;
     i = j;
   }
   plan.cues.sort((a, b) => a.t - b.t);

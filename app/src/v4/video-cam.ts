@@ -275,10 +275,13 @@ export const SAFETY_CARD = /breath test|(?:^|[^a-z])drive(?![a-z])|masks drowsin
 /** Phase P2: the v5 spine's action ("Try this") and what it means for you ("For a 70 kg adult", video-segments
  *  spineStops) are about the whole person, no organ: their cards are quiet, the camera shows the whole body. */
 export const SPINE_TITLE = /^(?:Try this|Good to know|For an? \d+ kg [a-z]+)$/; // (the number keeps its moment's organ: same-class videos are not filmed alike)
-/** Phase P2b: an answer about the whole person ("About 3 h for a 70 kg adult; 38 mg caffeine: still in you.") and the one
+/** Phase P2b: an answer about the whole person ("Alcohol gone; 38 mg caffeine: still in you.") and the one
  *  action said with it ("Have half: 9 g of alcohol.", a Short with alcohol and caffeine): quiet too, the whole body. */
 export const ANSWER_TITLE = /^The answer: [ABC]$/i;
-export const WHOLE_ANSWER = /[0-9] mg caffeine: still in you|^(?:Have|Take|Try|Just|Go for) half(?![a-z])/i;
+// (and an answer about what the whole serving holds, "203 kcal in this serving.", "4 g of saturated fat.", or what is
+// still in the whole person, "110 mg still in you at 11 PM.": no organ's, video-segments GFORM; full tier "region cap",
+// a Short's first bite and its answer filmed on one region)
+export const WHOLE_ANSWER = /[0-9] mg caffeine: still in you|^\d+ mg still in you\b|^(?:Per serving: )?\d+(?:\.\d+)? (?:kcal in (?:this serving|every 100 g)|(?:g|mg|ml) of (?:sugar|caffeine|pure alcohol|protein|fiber|saturated fat|sodium|water)\b[^.]*)\.$|^(?:Have|Take|Try|Just|Go for) half(?![a-z])/i;
 export const quietFrame = (fr: { beat?: string; cap?: string; lull?: boolean; title?: string } | null | undefined) => !!fr && (!!fr.lull || ((fr.beat === 'hold' || fr.beat === 'hook') && !!fr.cap && (SAFETY_CARD.test(fr.cap) || SPINE_TITLE.test(fr.title ?? '') || (ANSWER_TITLE.test(fr.title ?? '') && WHOLE_ANSWER.test(fr.cap)))));
 /** In a glide the card has left and the NEXT chip names the moment ahead: that moment is the topic. */
 export function topicRegion(fr: ShotFrame & { hk?: number; pipe?: number; next?: { min: number; title: string } }, chapters: { min: number; title: string; focus?: string | null }[]): string {

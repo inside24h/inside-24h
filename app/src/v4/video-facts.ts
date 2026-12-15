@@ -432,6 +432,15 @@ export function arcFor(f: FactIn, seed: number): Arc {
   // (phase P1, full tier: a green salad's long cut lost the walking line and had a 4.4 s silence)
   if (!f.drink && m && m.grams >= 30 && m.waterG / m.grams >= 0.8 && f.kcal < 60) extra.push('Mostly water, so there is little to digest.');
   if (m && m.sugars >= 3 && (f.alcoholG ?? 0) < 1) extra.push('Your cells can burn this sugar right away.');
+  // (phase P2b, full tier, retention: 3-6 s silences after the answer's moment, every fact said or saying "stomach" a third
+  // time: more of how the body handles the class, no number)
+  if (m && m.availCarbs >= 5 && (f.alcoholG ?? 0) < 1) extra.push('Your gut takes up the carbs.');
+  if (m && m.fat >= 2) extra.push('Bile helps break the fat down.');
+  if ((f.alcoholG ?? 0) >= 1) extra.push('It needs no digesting at all.', 'Your liver does nearly all the work.');
+  // (and short ones, for the pause after an impact's line: at most 4 words)
+  if ((f.alcoholG ?? 0) >= 1) extra.push('No digesting needed.', 'Your liver takes over.');
+  if ((f.caffeineMg ?? 0) >= 1) extra.push('Your liver clears caffeine.');
+  if (f.kcal >= 30 && (f.alcoholG ?? 0) < 1) extra.push('Digestion is under way.');
   const fastShort = pk?.n !== undefined ? `About ${pk.n} ${pk.u} after the first ${f.drink ? 'sip' : 'bite'}.` : undefined;
   return { cls, hook: rot(hook, 201), setup, twist: cls === 'alcohol' ? twist : rot(twist, 203), answer, loop: rot([...ARC_LOOP[cls]], 205), ...(fast ? { fast, fastShort } : {}), ...(d('sugarDip') ? { dip: true } : {}), ...(extra.length ? { extra } : {}) };
 }

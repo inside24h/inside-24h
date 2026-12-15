@@ -764,7 +764,13 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
         const cand = plan.stops.filter((m) => m >= hit && said(m));
         const later = cand.filter((m) => (tOf(m) ?? 0) >= REVEAL_FROM * plan.seconds).sort((x, y) => x - y)[0] ?? cand.sort((x, y) => y - x)[0]
           ?? plan.stops.filter((m) => m > 0 && said(m)).sort((x, y) => y - x)[0]; // (round 18b: the last moment with words, never no answer)
-        if (later !== undefined) { fx.peakMin = later; plan = build(used); }
+        // (phase P2b, full tier "answer revealed too early": a day with no moment with words past REVEAL_FROM, its only
+        // middle at +12:00 at a third of the video: the middle moves to the latest moment of the day the answer may land
+        // on, kept, and the answer with it)
+        const lateM = later !== undefined && (tOf(later) ?? 0) < REVEAL_FROM * plan.seconds && (midForce === null || midForce === later)
+          ? [...base, ...cmpMins0, ...[a, b].flatMap((x) => x.built.story.chapters.map((c) => c.min))].filter((x) => x > later && x >= hit && x < 1440 && !plan.stops.includes(x)).sort((x, y) => y - x)[0] : undefined;
+        if (lateM !== undefined) { midForce = lateM; used = [...new Set([...used.filter((x) => x !== later || x === hit), lateM])].sort((x, y) => x - y); fx.peakMin = lateM; plan = build(used); }
+        else if (later !== undefined) { fx.peakMin = later; plan = build(used); }
       }
     }
   };
