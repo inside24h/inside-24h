@@ -660,7 +660,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   if (cmp && (n.plan as { cmp5?: { end?: unknown } }).cmp5?.end) {
     // (phase P2b, full tier, retention: a Short's end frame is too brief for the lines below, 3 s silent after its answer:
     // a short line right after the answer, words that ask nothing new)
-    cands.push({ id: 'seg', t: outro + 1.0, until: end - TAIL_S - 1.6, delay: 2.5, options: ['Take a second to compare.', 'Save it for later.'], source: '' });
+    if (n.plan.seconds < 35) cands.push({ id: 'seg', t: outro + 1.0, until: end - TAIL_S - 1.6, delay: 2.5, options: ['Take a second to compare.', 'Save it for later.'], source: '' });
     cands.push({ id: 'seg', t: outro + 3.5, until: end - TAIL_S - 2.4, delay: 2.0, options: [...(n.alcohol ? ['Never safe to drive after drinking.'] : []), 'Pause here to read it all.'], source: '' });
     cands.push({ id: 'seg', t: outro + 6.3, until: end - TAIL_S - 2.4, delay: 1.5, options: ['Pause here to read it all.', 'Save it to read again.'], source: '' });
     cands.push({ id: 'seg', t: outro + 9.0, until: end - TAIL_S - 2.4, delay: 1.5, options: [n.guess ? 'Did you guess right?' : 'Which one would you pick?'], source: '' });
@@ -704,7 +704,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     const setupFirst = c.id === 'beat' && (peak === undefined || t < peak) && !out.some((o) => setupL.includes(o.text)) ? setupL : [];
     // (phase P2b, full tier, retention: a comparison's long answer, said by a slower voice, ran past its slot and was left
     // out: the answers that fit with room come first)
-    const opts = c.id === 'answer' ? (cmp ? [...c.options.filter((x) => speakS(x) * 1.2 <= slot), ...c.options] : [...c.options]) : [...setupFirst, ...(c.pref ?? []), ...own, ...own.filter((x) => !fastQ || (!x.includes(fastQ.slice(0, -1)) && !(fastShort && x.includes(fastShort)))).flatMap((x) => variants(x).slice(1)), ...c.options.filter(filler)]; // (the closing line is said as written)
+    const opts = c.id === 'answer' ? (cmp && n.plan.seconds < 35 ? [...c.options.filter((x) => speakS(x) * 1.2 <= slot), ...c.options] : [...c.options]) : [...setupFirst, ...(c.pref ?? []), ...own, ...own.filter((x) => !fastQ || (!x.includes(fastQ.slice(0, -1)) && !(fastShort && x.includes(fastShort)))).flatMap((x) => variants(x).slice(1)), ...c.options.filter(filler)]; // (the closing line is said as written)
     // (phase 4k: the card that answers the hook is read later in any case: a line before it leaves its words free, so
     // no word comes a third time within VARIETY_S, e.g. "blood" before "Blood fat is highest around now.")
     const ahead = c.pay ? out : [...out, ...cands.filter((p) => p.pay && p.t > c.t + 1e-6 && p.t < t + VARIETY_S).map((p) => ({ t: p.t, text: p.options[p.options.length > 1 && /^From your first/.test(p.options[0]) ? 1 : 0] ?? '' } as NarrLine))];

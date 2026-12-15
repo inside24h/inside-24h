@@ -313,7 +313,8 @@ export function cafGoneLine(c: SpineIn, guessKey?: string): string | undefined {
   const n = c.story.numbers.alcoholGoneMin, body = c.built.caffeine.body;
   if (!c.alcohol || guessKey !== 'alcoholGoneMin' || !n || c.caffeineMg < 10 || !body.length) return undefined;
   const left = Math.round(body[Math.min(body.length - 1, Math.round(n.value))] ?? 0);
-  return left >= 1 ? `Alcohol gone; ${left} mg caffeine: still in you.` : undefined;
+  // (a Short's end frame, read in its last seconds, says it short: its 30 s, full tier "outside 24-30 s")
+  return left >= 1 ? (c.cut === 'short' ? `${left} mg caffeine: still in you.` : `Alcohol gone; ${left} mg caffeine: still in you.`) : undefined;
 }
 /** Phase P2b (M1): the earliest minute of the day a guess's answer may happen (so the guess is held for a while). */
 export const GUESS_ANSWER_MIN = 40; // (the clock runs on through the early moments: an answer in the first half hour could not be revealed at its own minute)
@@ -351,7 +352,10 @@ function guessFor0(c: SpineIn, key: string, question: string, seed: number): Spi
   // (phase P2b, telemetry "card repeats title": a reveal whose words are nearly all its question's or headline's, "4 g of
   // protein." under "4 g of fat: how much protein?", says what it is per: the answer never reads as the question again)
   const echo = (l: string) => [question, c.hook.line1, c.hook.line2].some((h) => !!h && nearSame(l, h));
-  const claim1 = echo(claim) && /^\d/.test(claim) && !echo(`Per serving: ${claim}`) ? `Per serving: ${claim}` : claim;
+  // (and never a card too long: "Per serving: 3 g of sugar ≈ ½ sugar cube." says it without its comparison, text-audit)
+  const BEAT_WORDS_MAX = 9; // (text-audit: a card is at most BEAT_WORDS + 1 words)
+  const per = (x: string) => `Per serving: ${x}`, bare = claim.replace(/ (?:≈|like|about) [^.]*\.$/, '.');
+  const claim1 = echo(claim) && /^\d/.test(claim) && !echo(per(claim)) ? (per(claim).split(/\s+/).length <= BEAT_WORDS_MAX || bare === claim ? per(claim) : per(bare)) : claim;
   return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim: claim1, grade: n.grade };
 }
 

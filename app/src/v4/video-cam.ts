@@ -281,7 +281,7 @@ export const ANSWER_TITLE = /^The answer: [ABC]$/i;
 // (and an answer about what the whole serving holds, "203 kcal in this serving.", "4 g of saturated fat.", or what is
 // still in the whole person, "110 mg still in you at 11 PM.": no organ's, video-segments GFORM; full tier "region cap",
 // a Short's first bite and its answer filmed on one region)
-export const WHOLE_ANSWER = /[0-9] mg caffeine: still in you|^\d+ mg still in you\b|^(?:Per serving: )?\d+(?:\.\d+)? (?:kcal in (?:this serving|every 100 g)|(?:g|mg|ml) of (?:sugar|caffeine|pure alcohol|protein|fiber|saturated fat|sodium|water)\b[^.]*)\.$|^(?:Have|Take|Try|Just|Go for) half(?![a-z])/i;
+export const WHOLE_ANSWER = /[0-9] mg caffeine: still in you|^\d+ mg still in you\b|^(?:Per serving: )?\d+(?:\.\d+)? (?:kcal in (?:this serving|every 100 g)|(?:g|mg|ml) of (?:sugar|caffeine|pure alcohol|protein|fiber|saturated fat|sodium)\b[^.]*)\.$|^(?:Have|Take|Try|Just|Go for) half(?![a-z])/i;
 export const quietFrame = (fr: { beat?: string; cap?: string; lull?: boolean; title?: string } | null | undefined) => !!fr && (!!fr.lull || ((fr.beat === 'hold' || fr.beat === 'hook') && !!fr.cap && (SAFETY_CARD.test(fr.cap) || SPINE_TITLE.test(fr.title ?? '') || (ANSWER_TITLE.test(fr.title ?? '') && WHOLE_ANSWER.test(fr.cap)))));
 /** In a glide the card has left and the NEXT chip names the moment ahead: that moment is the topic. */
 export function topicRegion(fr: ShotFrame & { hk?: number; pipe?: number; next?: { min: number; title: string } }, chapters: { min: number; title: string; focus?: string | null }[]): string {

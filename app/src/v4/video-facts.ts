@@ -439,8 +439,7 @@ export function arcFor(f: FactIn, seed: number): Arc {
   if ((f.alcoholG ?? 0) >= 1) extra.push('It needs no digesting at all.', 'Your liver does nearly all the work.');
   // (and short ones, for the pause after an impact's line: at most 4 words)
   if ((f.alcoholG ?? 0) >= 1) extra.push('No digesting needed.', 'Your liver takes over.');
-  if ((f.caffeineMg ?? 0) >= 1) extra.push('Your liver clears caffeine.');
-  if (f.kcal >= 30 && (f.alcoholG ?? 0) < 1) extra.push('Digestion is under way.');
+  if (f.kcal >= 30 && (f.alcoholG ?? 0) < 1) extra.push('Digestion is under way.', 'Your body puts it to use.');
   const fastShort = pk?.n !== undefined ? `About ${pk.n} ${pk.u} after the first ${f.drink ? 'sip' : 'bite'}.` : undefined;
   return { cls, hook: rot(hook, 201), setup, twist: cls === 'alcohol' ? twist : rot(twist, 203), answer, loop: rot([...ARC_LOOP[cls]], 205), ...(fast ? { fast, fastShort } : {}), ...(d('sugarDip') ? { dip: true } : {}), ...(extra.length ? { extra } : {}) };
 }
