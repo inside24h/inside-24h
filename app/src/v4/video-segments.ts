@@ -223,7 +223,10 @@ export const QUESTION_POOL: Record<string, readonly string[]> = {
   caffeineMg: ['Guess: how much caffeine?', 'Guess first: how much caffeine is in it?', 'How much caffeine, do you think?', 'Can you guess its caffeine?', 'Guess: how many milligrams of caffeine?', 'What would you guess: how much caffeine?'],
   // (phase P2b, critique M3: a question about bedtime says when it was had and when bedtime is: {at}, {bed})
   // (the cup's own dose first: two coffees ask apart by their own numbers, never by a salt; at most 10 words, text-audit)
-  caffeineAtBedMg: ['{mg} at {at}: how much at {bed}?', '{mg} at {at}: how much by {bed}?', '{mg} at {at}: what remains at {bed}?', '{mg} at {at}: what remains by {bed}?', 'Had {mg} at {at}: left at {bed}?'],
+  caffeineAtBedMg: ['{mg} at {at}: how much at {bed}?', '{mg} at {at}: how much by {bed}?', '{mg} at {at}: what remains at {bed}?', '{mg} at {at}: what remains by {bed}?', 'Had {mg} at {at}: left at {bed}?',
+    // (phase P2b, full tier: short wordings the voice says with the food's name before a Short's first beat, still with
+    // both times: "Turkish coffee: had at 10 at night: left at 11?")
+    'Had at {at}: left at {bed}?', 'Had at {at}: left by {bed}?', 'At {at}: left at {bed}?'],
   alcoholG: ['Guess: how much pure alcohol?', 'Guess first: how much alcohol is in it?', 'How much pure alcohol, do you think?', 'Can you guess its alcohol?', 'Guess: how many grams of alcohol?'],
   alcoholGoneMin: ['Guess: when is the alcohol gone?', 'Guess first: how long does the alcohol stay?', 'How long until it is gone, do you think?', 'Can you guess when it is gone?'],
   proteinG: ['Guess: how much protein?', 'Guess first: how much protein is in it?', 'How much protein, do you think?', 'Can you guess its protein?', 'Guess: how many grams of protein?', 'What would you guess: how much protein?'],
@@ -425,7 +428,10 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   // (one of the number's own wordings, by the food's own seed and its caffeine, so no one wording is on more than a few
   // percent of videos; the ones the voice can say in the hook's slot first)
   const pool = QUESTION_POOL.caffeineAtBedMg.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at!).replace('{mg}', mgOf(c))), fit = pool.filter((x) => sayable(c.name, x, c.cut));
-  const from = fit.length ? fit : pool, q2 = from[mix(wordSeed(c) ^ Math.round(c.caffeineMg)) % from.length];
+  // (phase P2b, full tier: a Short's first beat comes early and the voice says the question before it: the wordings
+  // with room to spare first, "One espresso: at 10 at night: left at 11?")
+  const roomy = c.cut === 'short' ? fit.filter((x) => speakS(`${spokenName(c.name)}: ${x}`) <= HOOK_SPEAK_MAX(c.cut) - 0.6) : [];
+  const from = roomy.length ? roomy : fit.length ? fit : pool, q2 = from[mix(wordSeed(c) ^ Math.round(c.caffeineMg)) % from.length];
   if (q === q2) return r;
   const hook = { ...r.hook, ...(r.hook.line1 === q ? { line1: q2 } : r.hook.line2 === q ? { line2: q2 } : {}) };
   return { hook, guess: { ...r.guess, question: q2 } };
@@ -518,7 +524,7 @@ const carbsToBlood = (x: RuleCtx): Cand | null => {
 const NUMBERED: [RegExp, (x: RuleCtx) => (Cand | null)[]][] = [
   // (phase P2, full tier: the last generic cards of the sweep, each with a number of this food)
   [/^Many people feel sleepy after a big meal\.$/, (x) => [!x.c.alcohol && pos(x, 'kcal', 100) && x.N.kcalPct ? [`${t(x, 'kcal')}: ${t(x, 'kcalPct')} of a 2,000 kcal day.`, ['kcal', 'kcalPct']] : null, !x.c.alcohol && pos(x, 'kcal', 300) ? [`${t(x, 'kcal')} in one meal.`, ['kcal']] : null, pos(x, 'fatG', 5) ? [`${t(x, 'fatG')} of fat, the slowest part.`, ['fatG']] : null, pos(x, 'tgPeakH', 0.5) ? [`Blood fat peaks about ${t(x, 'tgPeakH')} in.`, ['tgPeakH']] : null, pos(x, 'satFatG', 1) ? [`${t(x, 'satFatG')} of saturated fat in one meal.`, ['satFatG']] : null]],
-  [/^About (half|three quarters|a quarter|a third|two thirds) of the caffeine remains\.$/, (x) => [pos(x, 'caffeineAtBedMg', 1) ? [`${t(x, 'caffeineAtBedMg')} of caffeine still in you.`, ['caffeineAtBedMg']] : null]],
+  [/^About (half|three quarters|a quarter|a third|two thirds) of the caffeine remains\.$/, (x) => [pos(x, 'caffeineAtBedMg', 1) ? [`Still in you: ${t(x, 'caffeineAtBedMg')}.`, ['caffeineAtBedMg']] : null]],
   [/^The urine collects in your bladder for hours\.$/, (x) => { const up = urinePeak(x.c.built); return [up && up.ml >= 20 ? [`Up to ${Math.round(up.ml)} ml of urine collects there.`, ['live:urinePeak']] : null, pos(x, 'waterMl', 50) ? [`Your kidneys filter its ${t(x, 'waterMl')} of water.`, ['waterMl']] : null]; }],
   [/^Most of the drink has been absorbed now\.$/, (x) => [pos(x, 'sodiumMg', 5) ? [`Its ${t(x, 'sodiumMg')} of sodium are in your blood.`, ['sodiumMg']] : null]],
   [/^Your stomach churns it into a paste\.$/, (x) => [pos(x, 'grams', 30) ? [`Your stomach churns ${t(x, 'grams')} into a paste.`, ['grams']] : null, pos(x, 'stomachHalfMin') ? [`Half of it leaves after about ${t(x, 'stomachHalfMin')}.`, ['stomachHalfMin']] : null, !x.c.alcohol && pos(x, 'kcal', 30) ? [`Its ${t(x, 'kcal')} slow your stomach down.`, ['kcal']] : null]],
@@ -555,7 +561,9 @@ const NUMBERED: [RegExp, (x: RuleCtx) => (Cand | null)[]][] = [
   [/^Your gut absorbs all of the caffeine\.$/, (x) => [pos(x, 'caffeineMg', 10) ? [`Your gut absorbs all ${t(x, 'caffeineMg')} of it.`, ['caffeineMg']] : null]],
   [/^Caffeine slips into your brain\.$/, (x) => [pos(x, 'caffeineMg', 10) ? [`Its ${t(x, 'caffeineMg')} of caffeine reach your brain.`, ['caffeineMg']] : null, pos(x, 'caffeinePeakMin') ? [`In your brain, it peaks ${inText(x.N.caffeinePeakMin.value)}.`, ['caffeinePeakMin']] : null]],
   [/^The caffeine reaches your brain\.$/, (x) => [pos(x, 'caffeineMg', 10) ? [`Its ${t(x, 'caffeineMg')} of caffeine reach your brain.`, ['caffeineMg']] : null, pos(x, 'caffeinePeakMin') ? [`Caffeine peaks ${inText(x.N.caffeinePeakMin.value)}.`, ['caffeinePeakMin']] : null]],
-  [/^Almost all the caffeine is still in you\.$/, (x) => [pos(x, 'caffeineAtBedMg', 1) ? [`${t(x, 'caffeineAtBedMg')} of caffeine still in you.`, ['caffeineAtBedMg']] : null]],
+  // (phase P2b, full tier "generic text": "54 mg of caffeine still in you." clashed with the dose, "64 mg of caffeine.", as one
+  // nutrient with two numbers: "Still in you: 54 mg." under its moment's title, with no third "caffeine" in 15 s; "About half of the caffeine remains." too, above)
+  [/^Almost all the caffeine is still in you\.$/, (x) => [pos(x, 'caffeineAtBedMg', 1) ? [`Still in you: ${t(x, 'caffeineAtBedMg')}.`, ['caffeineAtBedMg']] : null]],
   [/^Many people feel sleepy after a big meal\.$/, (x) => [!x.c.alcohol && pos(x, 'kcal', 100) ? [`${t(x, 'kcal')}: ${t(x, 'kcalPct')} of a 2,000 kcal day.`, ['kcal', 'kcalPct']] : null]],
   [/^No sugar, no calories\.$/, (x) => [(x.N.kcal?.value ?? 1) < 1 ? ['0 kcal, 0 g sugar.', ['kcal']] : null]],
   [/^No carbs, fat or protein\.$/, (x) => [(x.N.kcal?.value ?? 1) < 1 ? ['0 g carbs, fat or protein.', ['kcal']] : null]],
@@ -719,7 +727,7 @@ const REPHRASE: [RegExp, string[]][] = [
   [/^Try half: (.+)\.$/, ['Half a serving: $1.', 'Have half: $1.', 'Halve it: $1.', 'Half the amount: $1.', 'A half serving means $1.', 'Go for half: $1.', 'Just half: $1.', 'Half as much: $1.', 'Try a smaller one: half is $1.', 'Half the serving: $1.', 'Take half: $1.']],
   [/^A 10-minute walk after eating lowers the rise\.$/, ['After eating, a 10-minute walk lowers the rise.', 'A 10-minute walk after it lowers the sugar rise.', 'Walk 10 minutes after eating: a lower rise.', 'A lower rise: walk 10 minutes after eating.', '10 minutes of walking after eating: a lower rise.', 'Tip: a 10-minute walk after eating lowers the rise.', 'A 10-minute walk after: a lower rise.', 'Walking 10 minutes after eating lowers the rise.', 'After it, 10 minutes on foot lower the rise.']],
   [/^Any time: (?:it has|only) (.+) of caffeine\.$/, ['Any time of day: $1 of caffeine.', 'No bad time for it: $1 of caffeine.', 'Fine at any hour: $1 of caffeine.', 'Any hour works: $1 of caffeine.', 'Morning or night: $1 of caffeine.', 'Day or night: $1 of caffeine.']],
-  [/^(\d+)% of a day's (fiber|saturated fat|protein|sodium) (arrives here|is here|still in you|keeps arriving)\.$/, ["Of a day's $2: $1% $3.", "$1% of a day's $2 — $3.", "$3: $1% of a day's $2.", "Of a day's worth of $2, $1% $3.", "A day's $2: $1% $3.", "$1% of a whole day's $2 $3.", "Of the day's $2, $1% $3."]],
+  [/^(\d+)% of a day's (fiber|saturated fat|protein|sodium) (arrives here|is here|still in you|keeps arriving)\.$/, ["Of a day's $2: $1% $3.", "$1% of a day's $2 — $3.", "$3: $1% of a day's $2.", "Of a day's worth of $2, $1% $3.", "A day's $2: $1% $3.", "$1% of a whole day's $2 $3.", "Of the day's $2, $1% $3.", "$1% of your day's $2 $3.", "Your day's $2: $1% $3."]],
   [/^Its (\d+(?:\.\d+)? g) of saturated fat arrive too\.$/, ['Its $1 of saturated fat come along.', '$1 of saturated fat arrive with it.', 'With it: $1 of saturated fat.', 'Along with it: $1 of saturated fat.', '$1 of saturated fat come too.', 'Also on the way: $1 of saturated fat.', 'Saturated fat arriving: $1.', '$1 of saturated fat, here too.']],
   [/^(\d+(?:\.\d+)? mg) sodium: (\d+)% of the Daily Value\.$/, ['$1 of sodium: $2% of the Daily Value.', 'Sodium: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of sodium.', '$1 sodium, $2% of a day by the label.', 'Sodium, $1: $2% of the Daily Value.', '$2% of a day of sodium: $1.', 'By the label, $1 of sodium is $2% of a day.', 'Its sodium: $1, $2% of a day.', '$1 of sodium, $2% of a day.', 'Sodium $1: $2% of the Daily Value.']],
   [/^(\d+(?:\.\d+)? g) protein: (\d+)% of the Daily Value\.$/, ['$1 of protein: $2% of the Daily Value.', 'Protein: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of protein.', '$1 protein, $2% of a day by the label.', 'Protein, $1: $2% of the Daily Value.']],
@@ -732,20 +740,20 @@ const REPHRASE: [RegExp, string[]][] = [
   [/^(.+) of sugar ≈ (.+) (sugar cubes?)\.$/, ['$1 of sugar, like $2 $3.', 'Sugar: $1 ≈ $2 $3.', '$1 of sugar: about $2 $3.', 'Like $2 $3: $1 of sugar.']],
   // (phase P2b, full tier "two foods of a class share at most half": the spine's own lines that every food of a class
   // says, in more than one wording, by the food's own seed)
-  [/^Your body's water: ([\d.]+)% more from it\.$/, ["$1% more body water from it.", "$1% more water in your body from it.", "Body water: up $1% from it."]],
-  [/^(\d+ kcal): (\d+)% of a 2,000 kcal day\.$/, ['$1, $2% of a 2,000 kcal day.', '$2% of a 2,000 kcal day: $1.', '$1 is $2% of a 2,000 kcal day.', 'Of a 2,000 kcal day, $1 is $2%.']],
+  [/^Your body's water: ([\d.]+)% more from it\.$/, ["$1% more body water from it.", "$1% more water in your body from it.", "Body water: up $1% from it.", "$1% added to your body water.", "Up $1%: the water in your body."]],
+  [/^(\d+ kcal): (\d+)% of a 2,000 kcal day\.$/, ['$1, $2% of a 2,000 kcal day.', '$2% of a 2,000 kcal day: $1.', '$1 is $2% of a 2,000 kcal day.', 'Of a 2,000 kcal day, $1 is $2%.', '$1 make $2% of a 2,000 kcal day.', 'A 2,000 kcal day: $1 is $2%.', '$2% of 2,000 kcal: $1.']],
   [/^Its (\d+(?:\.\d+)? g) of fiber arrive here now\.$/, ['$1 of fiber arrive here now.', 'Now its $1 of fiber get here.', 'Here now: its $1 of fiber.']],
   [/^(\d+ ml): ([\d.]+)% of your body's water\.$/, ["$1 is $2% of the water in you.", "$1 adds $2% to your body's water."]],
   [/^All (\d+ g) of it are absorbed fast\.$/, ['All $1 are taken up fast.', 'Your gut takes up all $1 fast.', '$1, absorbed fast.', 'Fast: all $1 are taken up.', 'All $1 get absorbed fast.']],
   [/^Your stomach holds (\d+ g) of it now\.$/, ['Right now $1 sit in your stomach.', 'Your stomach has all $1 now.', '$1 in your stomach now.', 'Your stomach: $1 right now.']],
-  [/^Your stomach churns (\d+ g) into a paste\.$/, ['$1 get churned into a paste.', 'Your stomach mashes $1 into a paste.', 'Your stomach grinds $1 into a paste.', '$1 turn into a paste in your stomach.', 'A paste: your stomach churns $1.', 'Your stomach makes a paste of $1.']],
+  [/^Your stomach churns (\d+ g) into a paste\.$/, ['$1 get churned into a paste.', 'Your stomach mashes $1 into a paste.', 'Your stomach grinds $1 into a paste.', '$1 turn into a paste in your stomach.', 'A paste: your stomach churns $1.', 'Your stomach makes a paste of $1.', 'Your stomach works $1 into a paste.', 'In your stomach, $1 become a paste.']],
   [/^Kidneys filter the (drink|food)’s (\d+ ml) of water\.$/, ['Your kidneys filter $2 of water.', '$2 of water pass your kidneys.']],
   [/^Its (\d+(?:\.\d+)? g) of (carbs|protein|fat) (?:are|is) taken apart\.$/, ['Its $1 of $2 get taken apart.', '$1 of $2 taken apart here.', 'Here its $1 of $2 are split up.', 'Your gut takes apart its $1 of $2.']],
   [/^(\d+) kcal in one meal\.$/, ['One meal: $1 kcal.', '$1 kcal at one sitting.', 'All at once: $1 kcal.', 'In one go: $1 kcal.']],
   [/^(.+) of (fat|carbs|protein|fiber|sugar) per serving\.$/, ['Each serving: $1 of $2.', '$1 of $2 in one serving.', 'Per serving: $1 of $2.', '$2 per serving: $1.']],
   [/^Half of it leaves after about (.+)\.$/, ['Half is on its way after about $1.', 'About $1 in, half has left.']],
   [/^Half moves on within (.+)\.$/, ['Half is gone on within $1.', 'Within $1, half moves on.', 'Half has left within $1.']],
-  [/^Back to your usual level after (.+)\.$/, ['Your usual level again after $1.', 'Usual level again after $1.', '$1 later: back to your usual level.', 'Your usual level returns after $1.']],
+  [/^Back to your usual level after (.+)\.$/, ['Your usual level again after $1.', 'Usual level again after $1.', '$1 later: back to your usual level.', 'Your usual level returns after $1.', 'Back to normal after $1.', 'After $1, back to normal.', 'Normal again after $1.']],
   [/^(\d+)% of a 2,000 kcal day\.$/, ['$1% of a 2,000 kcal day, in one serving.', 'One serving: $1% of a 2,000 kcal day.', '$1% of a day of 2,000 kcal.', 'Of a 2,000 kcal day: $1%.', 'A 2,000 kcal day: $1% of it here.', 'In a 2,000 kcal day, this is $1%.', '$1% of 2,000 kcal.', 'Day share: $1% of 2,000 kcal.']],
   [/^Its (\d+(?:\.\d+)? g) of carbs become blood sugar\.$/, ['Its $1 of carbs turn into blood sugar.', '$1 of carbs end up as blood sugar.']],
   [/^It has (\d+ mg) of sodium\.$/, ['Sodium in it: $1.', '$1 of sodium in it.']],
@@ -913,6 +921,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   const NUT = /(\d+(?:\.\d+)?) ?(g|mg)(?: of)? (?:natural (?:fruit |milk )?)?(carbs|fat|protein|sugar|fiber|sodium|caffeine|saturated fat|alcohol)\b/g;
   const nutsOf = (l: string) => Array.from(l.matchAll(NUT)).map((m) => [m[3], m[1]] as const);
   const shownNuts = () => { const m = new Map<string, Set<string>>(); for (const l of [...heads, ...out.flatMap((o) => o.lines)]) for (const [k, v] of nutsOf(l)) { if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(v); } return m; };
+  const asShown = (l: string) => { const m = shownNuts(); return l.replace(NUT, (all, v: string, _u: string, k: string) => { const w = [...(m.get(k) ?? [])]; return w.length === 1 && w[0] !== v && Math.abs(Number(w[0]) - Number(v)) <= 0.5 && String(Math.round(Number(v))) === w[0] ? all.replace(v, w[0]) : all; }); };
   b.clash = (l: string) => { const m = shownNuts(); return nutsOf(l).some(([k, v]) => !!m.get(k) && !m.get(k)!.has(v)); };
   const rangeGone = out.some((o) => o.lines.some((l2) => /gone after about \d+(?:\.\d+)?[–-]/.test(l2)));
   for (const st of out) {
@@ -928,7 +937,9 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
         // of the body, does not grow: the planner's caps were met with the old cards)
         // (one "peaks" card per story: two read as the same card, "Blood fat peaks about 3.5 h in." and "Caffeine peaks 3 h in.")
         const peaks = (y: string) => /^Blood fat peaks/.test(y) && out.some((o) => o.lines.some((l2) => l2 !== l && /\bpeaks (?:about )?\d/i.test(l2)));
-        const fits = rule ? rule[1](x).filter((y): y is Cand => !!y).filter(([line, keys]) => okCard(line) && !peaks(line) && !heads.some((h) => nearSame(line, h)) && sugarOk(x, line) && !b.clash(line) && !(keys.includes('alcoholGoneMin') && rangeGone) && !keep.includes(line) && !out.some((o) => o !== st && o.lines.includes(line)) && keys.every((k) => b.left(k) >= 1)) : [];
+        // (phase P2b, full tier "generic text": "Its 5.9 g of carbs are taken apart." after "6 g carbs.": the same number in the
+        // rounding the video already shows, never a second number for one nutrient)
+        const fits = rule ? rule[1](x).filter((y): y is Cand => !!y).map(([line, keys]): Cand => [asShown(line), keys]).filter(([line, keys]) => okCard(line) && !peaks(line) && !heads.some((h) => nearSame(line, h)) && sugarOk(x, line) && !b.clash(line) && !(keys.includes('alcoholGoneMin') && rangeGone) && !keep.includes(line) && !out.some((o) => o !== st && o.lines.includes(line)) && keys.every((k) => b.left(k) >= 1)) : [];
         // (a number no card has said yet first: "Half moves on within 15 min." right after "Half leaves your stomach
         // within 15 minutes." says nothing new)
         const fresh = fits.filter(([, keys]) => keys.every((k) => k === 'grams' || (!b.uses.get(k) && !said.has(k)))), cand = rule ? pickCand(fresh.length ? fresh : fits, l, c) : undefined;

@@ -937,7 +937,7 @@ export function planCompare(stopsIn: CmpStopIn[], cut: Cut, toU: (m: number) => 
   const glides = (list: CmpStopIn[]) => (cut === 'short' ? SHORT_GLIDE_K : 1) * (list.reduce((a, s, i) => a + (i ? moveS(toU, list[i - 1].min, s.min) : 0), 0)
     + (list[list.length - 1].min < 1440 ? moveS(toU, list[list.length - 1].min, 1440) : 0)); // (round 14: as layFrames times them)
   const total = (pp: { s: number }[][]) => fixed + glides(chosen) + pp.reduce((acc, p) => acc + p.reduce((a, x) => a + x.s, 0), 0);
-  const peakAt = fx.peakMin === undefined ? -1 : nearestStop(chosen.map((x) => x.min), fx.peakMin, toU), peakMin = peakAt >= 0 ? chosen[peakAt].min : undefined;
+  const peakAt = fx.peakMin === undefined || fx.peakMin >= 1440 ? -1 : nearestStop(chosen.map((x) => x.min), fx.peakMin, toU), peakMin = peakAt >= 0 ? chosen[peakAt].min : (fx.peakMin ?? 0) >= 1440 ? 1440 : undefined; // (phase P2b: the answer as the day ends, layFrames)
   const value = (s: CmpStopIn) => stopValue({ min: s.min, title: '', text: s.a }) + stopValue({ min: s.min, title: '', text: s.b }) + (s.min === peakMin ? 10 : 0) + (s.keep ? 100 : 0) + (s.mid ? 200 : 0);
   let pages = pagesOf(chosen);
   const dropped: CmpStopIn[] = [];
@@ -1132,7 +1132,7 @@ function layFrames(stops: { min: number; title?: string; titleB?: string; chip?:
     return g0;
   };
   // the moment the peak arrives (the impact), and the riser 1.6 s before it (§2.5)
-  const peakIdx = fx.peakMin === undefined ? -1 : nearestStop(stops.map((s) => s.min), fx.peakMin, toU);
+  const peakIdx = fx.peakMin === undefined ? -1 : fx.compare && fx.peakMin >= 1440 ? stops.findIndex((s) => s.min >= 1440) /* (phase P2b: the answer as the day ends, never snapped to the moment before) */ : nearestStop(stops.map((s) => s.min), fx.peakMin, toU);
   let pg = 0; const PG_N = F(2.6);
   stops.forEach((s, i) => {
     if (i > 0) glide(prevMin, effM[i], s, s.min >= 1440 ? 1440 : effM[i], legacyDrift(i - 1), s.min); // (phase 4l: the day's end is named +24:00)
@@ -1156,6 +1156,9 @@ function layFrames(stops: { min: number; title?: string; titleB?: string; chip?:
   if (!endsAtDay) {
     const g0 = glide(prevMin, 1440, { min: 1440, title: DAY_END_TITLE, calm: lastStop?.calm }, 1440, stops.length ? legacyDrift(stops.length - 1) : prevMin, 1440); cues.push({ t: tNow(), kind: 'stop' });
     for (let i = g0; i < frames.length; i++) frames[i].stop = 1440;
+    // (phase P2b, full tier "answer revealed too early": a comparison whose readable end frame takes most of its length
+    // has no moment with words late enough for its answer: the answer then lands as the day ends, with the verdict)
+    if (fx.compare && (fx.peakMin ?? 0) >= 1440 && peakIdx < 0) { const t = tNow(); cues.push({ t: Math.max(nPre / FPS + 0.2, t - RISER_S), kind: 'riser' }, { t, kind: 'peak', data: { v: 1440 } }); }
   }
   // round 11 (research R1): the payoff beat at +24:00, body in frame: the last words leave for "AFTER 24 HOURS", the
   // day's lights come on one by one (the comparison's verdict lands first), then a "day done" ring

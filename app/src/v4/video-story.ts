@@ -752,6 +752,13 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   middle();
   // round 13 (critic P1-1: hamburger vs cola answered its question at 25 of 68 s, then nothing was open): the answer
   // lands at REVEAL_FROM of the video or later, at the first moment after the race is decided (the bars show it on the way)
+  // (phase P2b, full tier: a moment the answer can wait on until REVEAL_FROM, round 18b below, its words still on screen:
+  // the answer stays there, and the day keeps its moments; only a moment held too briefly moves it later)
+  const waitable = (p: Plan, m: number | undefined) => {
+    if (m === undefined) return false;
+    const held = p.frames.filter((x) => x.phase === 'main' && (x.beat === 'hold' || x.beat === 'end') && x.stop === m), last = held[held.length - 1];
+    return !!last && (last.t >= REVEAL_FROM * p.seconds + 1 / 30 || last.t - 0.2 >= REVEAL_FROM * p.seconds);
+  };
   const reveal = () => {
     if (gq && hit !== undefined) {
       const tOf = (m: number) => plan.frames.find((f) => f.stop === m && (f.beat === 'hold' || (f.beat === 'end' && f.phase === 'main')))?.t;
@@ -767,9 +774,9 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
         // (phase P2b, full tier "answer revealed too early": a day with no moment with words past REVEAL_FROM, its only
         // middle at +12:00 at a third of the video: the middle moves to the latest moment of the day the answer may land
         // on, kept, and the answer with it)
-        const lateM = later !== undefined && (tOf(later) ?? 0) < REVEAL_FROM * plan.seconds && (midForce === null || midForce === later)
-          ? [...base, ...cmpMins0, ...[a, b].flatMap((x) => x.built.story.chapters.map((c) => c.min))].filter((x) => x > later && x >= hit && x < 1440 && !plan.stops.includes(x)).sort((x, y) => y - x)[0] : undefined;
-        if (lateM !== undefined) { midForce = lateM; used = [...new Set([...used.filter((x) => x !== later || x === hit), lateM])].sort((x, y) => x - y); fx.peakMin = lateM; plan = build(used); }
+        const lateM = later !== undefined && (tOf(later) ?? 0) < REVEAL_FROM * plan.seconds && !waitable(plan, later) && (midForce === null || midForce === later)
+          ? [...base, ...cmpMins0, ...[a, b].flatMap((x) => x.built.story.chapters.map((c) => c.min)), /* (else halfway to the day's end: each side says where it is then) */ Math.round(((later ?? 0) + 1440) / 120) * 60].filter((x) => x > later && x >= hit && x < 1440 && !plan.stops.includes(x)).sort((x, y) => y - x)[0] : undefined;
+        if (lateM !== undefined) { midForce = lateM; used = [...new Set([...used, ...(later !== undefined ? [later] : []), lateM])].sort((x, y) => x - y); fx.peakMin = lateM; plan = build(used); }
         else if (later !== undefined) { fx.peakMin = later; plan = build(used); }
       }
     }
@@ -778,6 +785,17 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   middle(); // (and after the answer moved: the day keeps its middle)
   reveal();
   middle(); // (phase 4j, full tier: the last move of the answer left four Shorts without a middle: it comes back, kept)
+  // (phase P2b, full tier "answer revealed too early": white wine vs energy drink, medium, read its end frame for 18 of
+  // 46 s, so no moment with words came after REVEAL_FROM: the answer lands as the day ends, with the verdict, when that
+  // is late enough, or its moment is still held then (it waits there, below); its numbers stay hidden until then)
+  if (gq && hit !== undefined) {
+    const pkT = plan.cues.find((c) => c.kind === 'peak')?.t;
+    if (pkT === undefined || (pkT < REVEAL_FROM * plan.seconds - 1 / FPS && !waitable(plan, plan.cues.find((c) => c.kind === 'peak')?.data?.v))) {
+      const fxPk = fx.peakMin; fx.peakMin = 1440;
+      const alt = build(used), t2 = alt.cues.find((c) => c.kind === 'peak')?.t;
+      if (t2 !== undefined && (t2 >= REVEAL_FROM * alt.seconds - 1 / FPS || alt.frames.some((f) => f.t >= REVEAL_FROM * alt.seconds && f.t < REVEAL_FROM * alt.seconds + 0.1 && f.stop === 1440 && f.phase === 'main' && (f.beat === 'hold' || f.beat === 'end')))) plan = alt; else fx.peakMin = fxPk;
+    }
+  }
   // round 18b (the short comparisons answered at 51-54 %): when the answer's moment starts a little before REVEAL_FROM,
   // the answer waits on that moment until REVEAL_FROM (its words are still on screen); never earlier
   {

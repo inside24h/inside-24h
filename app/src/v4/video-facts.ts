@@ -440,6 +440,9 @@ export function arcFor(f: FactIn, seed: number): Arc {
   // (and short ones, for the pause after an impact's line: at most 4 words)
   if ((f.alcoholG ?? 0) >= 1) extra.push('No digesting needed.', 'Your liver takes over.');
   if (f.kcal >= 30 && (f.alcoholG ?? 0) < 1) extra.push('Digestion is under way.', 'Your body puts it to use.');
+  // (phase P2b, full tier, retention: cola long, 3.1 s silent after a card, its short line already said and every other
+  // line too long for the pause: a short one of the caffeine's own, no number)
+  if ((f.caffeineMg ?? 0) >= 1) extra.push('Caffeine lingers for hours.');
   const fastShort = pk?.n !== undefined ? `About ${pk.n} ${pk.u} after the first ${f.drink ? 'sip' : 'bite'}.` : undefined;
   return { cls, hook: rot(hook, 201), setup, twist: cls === 'alcohol' ? twist : rot(twist, 203), answer, loop: rot([...ARC_LOOP[cls]], 205), ...(fast ? { fast, fastShort } : {}), ...(d('sugarDip') ? { dip: true } : {}), ...(extra.length ? { extra } : {}) };
 }

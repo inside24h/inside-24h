@@ -336,7 +336,7 @@ export function perceivedRuns(seq: readonly Seen[], dt = 1 / 30): { s: number; r
 function bodyPose(focus: readonly string[]): Pose {
   const bx = focus.map((k) => ORGAN_BOX[k]).filter(Boolean);
   const yt = bx.length ? Math.max(...bx.map((b) => b[1][1])) : 1.1, yb = bx.length ? Math.min(...bx.map((b) => b[0][1])) : 1.1;
-  const a = 300 / 1920, b = 1290 / 1920, m = 0.03, lift = 0.07;
+  const a = 300 / 1920, b = 1260 / 1920, m = 0.03, lift = 0.07; // (phase P2b: b 60 px over the safe frame's foot, ORGAN_SAFE.reel.b, so a long organ, the colon, is in it while the camera still settles)
   let V = VIEW_H.wide, lo = 0, hi = 0;
   for (; V <= 1.6; V += 0.025) {
     lo = Math.max(yt - (0.5 - a) * V, 1.619 - (0.5 - m) * V); hi = Math.min(yb + (b - 0.5) * V, 0.796 + (0.5 - m) * V);
@@ -487,7 +487,11 @@ export function shotOf(fr: FrameLike | null | undefined, beat: (string | null | 
     const ys = (ks: readonly string[]) => { const p = ks.map((k) => ORGAN_AT[k]).filter(Boolean); return p.length ? p.reduce((a, x) => a + x[1], 0) / p.length : null; };
     const yHere = ys(focus), yNext = fr.goal ? ys(beatOrgans(fr.goal, null).organs) : null;
     const farOff = yHere !== null && yNext !== null && Math.abs(yHere - yNext) > GLIDE_FAR_M;
-    return { focus: [...new Set(focus)], zoom: union || farOff || (fr.from !== undefined && (fr.stop ?? 0) - fr.from > 120) ? 'wide' : 'mid', yaw: arc };
+    // (phase P2b, full tier: beer's "The answer: A" after the brain is filmed on the whole body, its bladder at the
+    // bottom of the safe frame, and a glide that stayed on the brain left the camera still coming down when the card had
+    // to be framed: a glide to an answer or to a card about the person heads for the whole body)
+    const toBody = !!fr.goal && (ANSWER_TITLE.test(fr.goal) || SPINE_TITLE.test(fr.goal));
+    return { focus: [...new Set(focus)], zoom: union || farOff || toBody || (fr.from !== undefined && (fr.stop ?? 0) - fr.from > 120) ? 'wide' : 'mid', yaw: arc };
   }
   // round 5 (critic: up to 13 s of the same shot): every new card, and every 2.6 s of a long one (fr.pg), reframes:
   // close on the organ, then wider, in turn (phase 4: a class may open wider first, camStyle.wideFirst)

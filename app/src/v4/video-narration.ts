@@ -100,10 +100,11 @@ export function shownText(s: string): string {
 /** The words a speech engine needs: units spelled out, ranges with "to", clock times in 12 h said with the part of the
  *  day, symbols as words. Keeps every number (the lint compares them with the screen). */
 export function speakable(s: string): string {
+  let part = ''; // (phase P2b: a second whole-hour clock time in the same part of the day is said bare: "at 10 at night … at 11?")
   return singular(shownText(s)
     // (a verdict's serving or amounts in brackets, "Cider (355 ml): 14 g", said as an aside: "Cider, 355 ml: 14 g")
     .replace(/\s*\(([^()]*)\)/g, ', $1')
-    .replace(/(\d+)(?::(\d\d))? (AM|PM)\b/g, (_m, h: string, mm: string | undefined, ap: string) => `${h}${mm ? `:${mm}` : ''} ${dayPart(Number(h), ap === 'PM')}`)
+    .replace(/(\d+)(?::(\d\d))? (AM|PM)\b/g, (_m, h: string, mm: string | undefined, ap: string) => { const d = dayPart(Number(h), ap === 'PM'), same = !mm && d === part; part = d; return same ? h : `${h}${mm ? `:${mm}` : ''} ${d}`; })
     .replace(/(\d)\s*[–-]\s*(\d)/g, '$1 to $2')
     .replace(/\bvs\.?(?=\s)/g, 'versus')
     .replace(/\+(?=\d)/g, '')
@@ -661,9 +662,11 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     // (phase P2b, full tier, retention: a Short's end frame is too brief for the lines below, 3 s silent after its answer:
     // a short line right after the answer, words that ask nothing new)
     if (n.plan.seconds < 35) cands.push({ id: 'seg', t: outro + 1.0, until: end - TAIL_S - 1.6, delay: 2.5, options: ['Take a second to compare.', 'Save it for later.'], source: '' });
-    cands.push({ id: 'seg', t: outro + 3.5, until: end - TAIL_S - 2.4, delay: 2.0, options: [...(n.alcohol ? ['Never safe to drive after drinking.'] : []), 'Pause here to read it all.'], source: '' });
-    cands.push({ id: 'seg', t: outro + 6.3, until: end - TAIL_S - 2.4, delay: 1.5, options: ['Pause here to read it all.', 'Save it to read again.'], source: '' });
-    cands.push({ id: 'seg', t: outro + 9.0, until: end - TAIL_S - 2.4, delay: 1.5, options: [n.guess ? 'Did you guess right?' : 'Which one would you pick?'], source: '' });
+    // (phase P2b, full tier, retention: an end frame of 10 s left 3 s silent before the loop line, one of 18 s left 3.4 s
+    // between its lines: a line every 2.8 s from its fourth second while the loop line still has room after it, each said
+    // once, in this order)
+    const segPool = [...(n.alcohol ? ['Never safe to drive after drinking.'] : []), 'Pause here to read it all.', 'Save it to read again.', n.guess ? 'Did you guess right?' : 'Which one would you pick?'];
+    for (let t = outro + 3.5; t <= end - TAIL_S - 3.0; t += 2.8) cands.push({ id: 'seg', t, until: end - TAIL_S - 1.6, delay: 1.5, options: segPool, source: '' });
   }
   if (!cmp && axSaid.length) {
     const one = axSaid.slice(0, 2).join(' '), two = axSaid.slice(2, 4).join(' ');
@@ -685,8 +688,12 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     if (c.id === 'beat' && t - lastBeat < BEAT_EVERY_S) continue;
     const slot = clearSlot(t, c.until);
     // v21: no line that says again what an earlier one said ("Don't drive after drinking." … "Never drink and drive.")
-    const ok = (x: string) => speakS(x) <= slot && wordsOf(x) <= SLOT_WORDS[c.id] && (cmp || !DEDUP.has(c.id) || !out.some((o) => o.id !== 'hook' && repeats(x, o.text)))
+    const ok = (x: string) => speakS(x) <= slot && wordsOf(x) <= SLOT_WORDS[c.id] && (cmp || !DEDUP.has(c.id) || !out.some((o) => o.id !== 'hook' && repeats(shownText(x), o.text))) /* (phase P2b: as it is shown and said, "1 h 15 min" as "1 hour 15 minutes") */
       && !(/\bdriv/i.test(x) && out.some((o) => /\bdriv/i.test(o.text))) // (the driving warning: said once)
+      && !(c.id === 'seg' && out.some((o) => o.text === x)) // (phase P2b: an end frame's line, said once)
+      // (phase P2b, full tier: iced mocha's voice said "The caffeine high crests about 1 hour 15 minutes in." and then read
+      // the answer card "Caffeine is highest 1 hour 15 minutes in.": nothing before a card that must be read says it first)
+      && !(!c.must && DEDUP.has(c.id) && cands.some((d) => d !== c && d.id === 'card' && !!d.must && d.t > t && d.options.some((y) => repeats(shownText(x), shownText(y)))))
       // (phase P2b, critique M8: in a v5 video a beat, twist or setup from the pool says a number only while a card shows it)
       && (c.id !== 'beat' && c.id !== 'twist' && c.id !== 'setup' || shownAt(x, t))
       && !(c.id === 'answer' && out.length > 0 && [...stems(x)].filter((w) => stems(out[out.length - 1].text).has(w)).length >= 2) // (v21b: not "One full day later. That's one full day…")
@@ -707,7 +714,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     const opts = c.id === 'answer' ? (cmp && n.plan.seconds < 35 ? [...c.options.filter((x) => speakS(x) * 1.2 <= slot), ...c.options] : [...c.options]) : [...setupFirst, ...(c.pref ?? []), ...own, ...own.filter((x) => !fastQ || (!x.includes(fastQ.slice(0, -1)) && !(fastShort && x.includes(fastShort)))).flatMap((x) => variants(x).slice(1)), ...c.options.filter(filler)]; // (the closing line is said as written)
     // (phase 4k: the card that answers the hook is read later in any case: a line before it leaves its words free, so
     // no word comes a third time within VARIETY_S, e.g. "blood" before "Blood fat is highest around now.")
-    const ahead = c.pay ? out : [...out, ...cands.filter((p) => p.pay && p.t > c.t + 1e-6 && p.t < t + VARIETY_S).map((p) => ({ t: p.t, text: p.options[p.options.length > 1 && /^From your first/.test(p.options[0]) ? 1 : 0] ?? '' } as NarrLine))];
+    const ahead = c.pay ? out : [...out, ...cands.filter((p) => (p.pay || (!cmp && p.id === 'climax' && (c.id === 'card' || c.id === 'beat')) /* (phase P2b: the climax, always said, keeps its word: olive oil's "fat" a third time in 15 s) */) && p.t > c.t + 1e-6 && p.t < t + VARIETY_S).map((p) => ({ t: p.t, text: p.options[p.options.length > 1 && /^From your first/.test(p.options[0]) ? 1 : 0] ?? '' } as NarrLine))];
     const text = (FIXED.has(c.id) ? undefined : opts.find((x) => ok(x) && fresh(ahead, x, t, nameWords))) ?? (c.id === 'climax' || c.id === 'answer' || c.id === 'day' || c.id === 'loop' || c.must || FIXED.has(c.id) ? c.options.find(ok) : undefined);
     if (!text) continue;
     // (a line from a pool has no on-screen source: it says no number)
