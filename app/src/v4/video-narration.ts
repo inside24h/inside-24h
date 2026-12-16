@@ -425,6 +425,9 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   else if (cmp && ends(s1)) hookOpts.push(s1);
   // (a question over a bare name, "How long does it stay in your blood? / Beer.", is said name first)
   else if (ends(s1) && ends(s2) && /\?$/.test(s1) && wordsOf(s2) <= 4 && !/\d/.test(s2)) hookOpts.push(`${s2} ${s1}`, s1);
+  // (phase P2b: a question that names the food itself under a bare name, "One espresso. / Espresso at 10 PM: left at
+  // 11 PM?", is said alone: the name once)
+  else if (ends(s1) && ends(s2) && /\?$/.test(s2) && wordsOf(s1) <= 4 && !/\d/.test(s1) && namesFirst(s2, [s1.replace(/\.$/, '')])) hookOpts.push(s2, `${s1} ${s2}`);
   else if (ends(s1) && ends(s2)) hookOpts.push(`${s1} ${s2}`, /\?$/.test(s2) ? s2 : s1, /\?$/.test(s2) ? s1 : s2);
   else if (ends(s1)) hookOpts.push(s1);
   // v21b (review: "What is left of it a day later?" before the food was named): every hook names the food first.

@@ -223,10 +223,7 @@ export const QUESTION_POOL: Record<string, readonly string[]> = {
   caffeineMg: ['Guess: how much caffeine?', 'Guess first: how much caffeine is in it?', 'How much caffeine, do you think?', 'Can you guess its caffeine?', 'Guess: how many milligrams of caffeine?', 'What would you guess: how much caffeine?'],
   // (phase P2b, critique M3: a question about bedtime says when it was had and when bedtime is: {at}, {bed})
   // (the cup's own dose first: two coffees ask apart by their own numbers, never by a salt; at most 10 words, text-audit)
-  caffeineAtBedMg: ['{mg} at {at}: how much at {bed}?', '{mg} at {at}: how much by {bed}?', '{mg} at {at}: what remains at {bed}?', '{mg} at {at}: what remains by {bed}?', 'Had {mg} at {at}: left at {bed}?',
-    // (phase P2b, full tier: short wordings the voice says with the food's name before a Short's first beat, still with
-    // both times: "Turkish coffee: had at 10 at night: left at 11?")
-    'Had at {at}: left at {bed}?', 'Had at {at}: left by {bed}?', 'At {at}: left at {bed}?'],
+  caffeineAtBedMg: ['{mg} at {at}: how much at {bed}?', '{mg} at {at}: how much by {bed}?', '{mg} at {at}: what remains at {bed}?', '{mg} at {at}: what remains by {bed}?', 'Had {mg} at {at}: left at {bed}?'],
   alcoholG: ['Guess: how much pure alcohol?', 'Guess first: how much alcohol is in it?', 'How much pure alcohol, do you think?', 'Can you guess its alcohol?', 'Guess: how many grams of alcohol?'],
   alcoholGoneMin: ['Guess: when is the alcohol gone?', 'Guess first: how long does the alcohol stay?', 'How long until it is gone, do you think?', 'Can you guess when it is gone?'],
   proteinG: ['Guess: how much protein?', 'Guess first: how much protein is in it?', 'How much protein, do you think?', 'Can you guess its protein?', 'Guess: how many grams of protein?', 'What would you guess: how much protein?'],
@@ -428,14 +425,19 @@ export function guessOf(c: SpineIn): { hook: Hook; guess: SpineGuess | null } {
   // (one of the number's own wordings, by the food's own seed and its caffeine, so no one wording is on more than a few
   // percent of videos; the ones the voice can say in the hook's slot first)
   const pool = QUESTION_POOL.caffeineAtBedMg.map((x) => x.replace('{bed}', c.bed).replace('{at}', c.at!).replace('{mg}', mgOf(c))), fit = pool.filter((x) => sayable(c.name, x, c.cut));
-  // (phase P2b, full tier: a Short's first beat comes early and the voice says the question before it: the wordings
-  // with room to spare first, "One espresso: at 10 at night: left at 11?")
-  const roomy = c.cut === 'short' ? fit.filter((x) => speakS(`${spokenName(c.name)}: ${x}`) <= HOOK_SPEAK_MAX(c.cut) - 0.6) : [];
-  const from = roomy.length ? roomy : fit.length ? fit : pool, q2 = from[mix(wordSeed(c) ^ Math.round(c.caffeineMg)) % from.length];
+  // (phase P2b, full tier: a Short's first beat comes early and the voice says the question before it: a wording with
+  // room to spare first; else the question names the food itself, so the voice says it alone, "Turkish coffee at 10 PM:
+  // left at 11 PM?", both times kept (M3) and the food's own name parting it from its class, video-sameness)
+  const room = HOOK_SPEAK_MAX(c.cut) - 0.6, noun0 = spokenName(c.name).replace(/^(?:one|a|an)\s+/i, ''), noun = noun0.charAt(0).toUpperCase() + noun0.slice(1);
+  const roomy = c.cut === 'short' ? fit.filter((x) => speakS(`${spokenName(c.name)}: ${x}`) <= room) : [];
+  const named = c.cut === 'short' && !roomy.length ? BED_Q_NAMED.map((x) => x.replace('{noun}', noun).replace('{bed}', c.bed).replace('{at}', c.at!)).filter((x) => speakS(x) <= room) : [];
+  const from = roomy.length ? roomy : named.length ? named : fit.length ? fit : pool, q2 = from[mix(wordSeed(c) ^ Math.round(c.caffeineMg)) % from.length];
   if (q === q2) return r;
   const hook = { ...r.hook, ...(r.hook.line1 === q ? { line1: q2 } : r.hook.line2 === q ? { line2: q2 } : {}) };
   return { hook, guess: { ...r.guess, question: q2 } };
 }
+/** Phase P2b: a bedtime question that names the food itself, for a Short's early first beat (guessOf). */
+const BED_Q_NAMED = ['{noun} at {at}: left at {bed}?', '{noun} at {at}: still in you at {bed}?'];
 /** The cup's caffeine as a question says it first ("63 mg"). */
 const mgOf = (c: SpineIn) => c.story.numbers.caffeineMg?.text ?? `${Math.round(c.caffeineMg)} mg`;
 /** Phase P2b (M1): the headline (the hook's other line) says the guess's answer, its number or a range that holds it. */
@@ -725,11 +727,11 @@ const REPHRASE: [RegExp, string[]][] = [
   [/^Blood alcohol peaks (.+) in\.$/, ['Blood alcohol is highest about $1 in.', 'Its blood alcohol tops out $1 in.', 'Peak blood alcohol: $1 in.', 'Blood alcohol reaches its top $1 in.', 'Its alcohol peaks in your blood $1 in.', 'Blood alcohol hits its high $1 in.', 'The blood alcohol high: $1 in.', 'Highest blood alcohol: $1 in.', '$1 in, blood alcohol is at its highest.', 'Blood alcohol is at its peak $1 in.', 'At $1 in: the blood alcohol peak.', 'Its alcohol peaks $1 in.', 'Peak blood alcohol comes $1 in.']],
   [/^Up to (\d+) ml of urine collects there\.$/, ['Your bladder fills with up to $1 ml.', 'Up to $1 ml of urine builds up there.', 'Up to $1 ml of urine wait there.', 'Your bladder holds up to $1 ml.', 'Up to $1 ml end up in your bladder.', 'Bladder: up to $1 ml.']],
   [/^Try half: (.+)\.$/, ['Half a serving: $1.', 'Have half: $1.', 'Halve it: $1.', 'Half the amount: $1.', 'A half serving means $1.', 'Go for half: $1.', 'Just half: $1.', 'Half as much: $1.', 'Try a smaller one: half is $1.', 'Half the serving: $1.', 'Take half: $1.']],
-  [/^A 10-minute walk after eating lowers the rise\.$/, ['After eating, a 10-minute walk lowers the rise.', 'A 10-minute walk after it lowers the sugar rise.', 'Walk 10 minutes after eating: a lower rise.', 'A lower rise: walk 10 minutes after eating.', '10 minutes of walking after eating: a lower rise.', 'Tip: a 10-minute walk after eating lowers the rise.', 'A 10-minute walk after: a lower rise.', 'Walking 10 minutes after eating lowers the rise.', 'After it, 10 minutes on foot lower the rise.']],
+  [/^A 10-minute walk after eating lowers the rise\.$/, ['After eating, a 10-minute walk lowers the rise.', 'A 10-minute walk after it lowers the sugar rise.', 'Walk 10 minutes after eating: a lower rise.', 'A lower rise: walk 10 minutes after eating.', '10 minutes of walking after eating: a lower rise.', 'Tip: a 10-minute walk after eating lowers the rise.', 'A 10-minute walk after: a lower rise.', 'Walking 10 minutes after eating lowers the rise.', 'After it, 10 minutes on foot lower the rise.', 'Walk for 10 minutes after: a smaller rise.']],
   [/^Any time: (?:it has|only) (.+) of caffeine\.$/, ['Any time of day: $1 of caffeine.', 'No bad time for it: $1 of caffeine.', 'Fine at any hour: $1 of caffeine.', 'Any hour works: $1 of caffeine.', 'Morning or night: $1 of caffeine.', 'Day or night: $1 of caffeine.']],
   [/^(\d+)% of a day's (fiber|saturated fat|protein|sodium) (arrives here|is here|still in you|keeps arriving)\.$/, ["Of a day's $2: $1% $3.", "$1% of a day's $2 — $3.", "$3: $1% of a day's $2.", "Of a day's worth of $2, $1% $3.", "A day's $2: $1% $3.", "$1% of a whole day's $2 $3.", "Of the day's $2, $1% $3.", "$1% of your day's $2 $3.", "Your day's $2: $1% $3."]],
   [/^Its (\d+(?:\.\d+)? g) of saturated fat arrive too\.$/, ['Its $1 of saturated fat come along.', '$1 of saturated fat arrive with it.', 'With it: $1 of saturated fat.', 'Along with it: $1 of saturated fat.', '$1 of saturated fat come too.', 'Also on the way: $1 of saturated fat.', 'Saturated fat arriving: $1.', '$1 of saturated fat, here too.']],
-  [/^(\d+(?:\.\d+)? mg) sodium: (\d+)% of the Daily Value\.$/, ['$1 of sodium: $2% of the Daily Value.', 'Sodium: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of sodium.', '$1 sodium, $2% of a day by the label.', 'Sodium, $1: $2% of the Daily Value.', '$2% of a day of sodium: $1.', 'By the label, $1 of sodium is $2% of a day.', 'Its sodium: $1, $2% of a day.', '$1 of sodium, $2% of a day.', 'Sodium $1: $2% of the Daily Value.']],
+  [/^(\d+(?:\.\d+)? mg) sodium: (\d+)% of the Daily Value\.$/, ['$1 of sodium: $2% of the Daily Value.', 'Sodium: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of sodium.', '$1 sodium, $2% of a day by the label.', 'Sodium, $1: $2% of the Daily Value.', '$2% of a day of sodium: $1.', 'By the label, $1 of sodium is $2% of a day.', 'Its sodium: $1, $2% of a day.', '$1 of sodium, $2% of a day.', 'Sodium $1: $2% of the Daily Value.', 'The label says $2% of a day: $1 of sodium.', 'Sodium: $1, or $2% of a day.', '$2% of a day by the label: $1 of sodium.']],
   [/^(\d+(?:\.\d+)? g) protein: (\d+)% of the Daily Value\.$/, ['$1 of protein: $2% of the Daily Value.', 'Protein: $1, $2% of the Daily Value.', '$2% of the Daily Value: $1 of protein.', '$1 protein, $2% of a day by the label.', 'Protein, $1: $2% of the Daily Value.']],
   [/^Its (carbs|fat|protein) gives? (\d+)% of its energy\.$/, ['$2% of its energy comes from $1.', 'By energy, it is $2% $1.', 'Of its energy, $2% is $1.', 'Its energy: $2% from $1.']],
   [/^Its (\d+) kcal slow your stomach down\.$/, ['Its $1 kcal keep your stomach busy.', '$1 kcal: your stomach slows down.', 'With $1 kcal, your stomach takes its time.', '$1 kcal make your stomach go slower.', 'Your stomach slows for its $1 kcal.']],
@@ -746,7 +748,7 @@ const REPHRASE: [RegExp, string[]][] = [
   [/^(\d+ ml): ([\d.]+)% of your body's water\.$/, ["$1 is $2% of the water in you.", "$1 adds $2% to your body's water."]],
   [/^All (\d+ g) of it are absorbed fast\.$/, ['All $1 are taken up fast.', 'Your gut takes up all $1 fast.', '$1, absorbed fast.', 'Fast: all $1 are taken up.', 'All $1 get absorbed fast.']],
   [/^Your stomach holds (\d+ g) of it now\.$/, ['Right now $1 sit in your stomach.', 'Your stomach has all $1 now.', '$1 in your stomach now.', 'Your stomach: $1 right now.']],
-  [/^Your stomach churns (\d+ g) into a paste\.$/, ['$1 get churned into a paste.', 'Your stomach mashes $1 into a paste.', 'Your stomach grinds $1 into a paste.', '$1 turn into a paste in your stomach.', 'A paste: your stomach churns $1.', 'Your stomach makes a paste of $1.', 'Your stomach works $1 into a paste.', 'In your stomach, $1 become a paste.']],
+  [/^Your stomach churns (\d+ g) into a paste\.$/, ['$1 get churned into a paste.', 'Your stomach mashes $1 into a paste.', 'Your stomach grinds $1 into a paste.', '$1 turn into a paste in your stomach.', 'A paste: your stomach churns $1.', 'Your stomach makes a paste of $1.']],
   [/^Kidneys filter the (drink|food)’s (\d+ ml) of water\.$/, ['Your kidneys filter $2 of water.', '$2 of water pass your kidneys.']],
   [/^Its (\d+(?:\.\d+)? g) of (carbs|protein|fat) (?:are|is) taken apart\.$/, ['Its $1 of $2 get taken apart.', '$1 of $2 taken apart here.', 'Here its $1 of $2 are split up.', 'Your gut takes apart its $1 of $2.']],
   [/^(\d+) kcal in one meal\.$/, ['One meal: $1 kcal.', '$1 kcal at one sitting.', 'All at once: $1 kcal.', 'In one go: $1 kcal.']],
