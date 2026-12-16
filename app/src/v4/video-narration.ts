@@ -330,7 +330,9 @@ const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   // card still reads its hour; about as long, so no silence opens after it)
   [/\bBlood fat is highest \d+(?:\.\d+)? (?:h|hours?) after eating\b/g, 'Blood fat is at its highest right about now'],
   [/\bBlood sugar peaks \d+ (?:h|hours?)(?: (?:and )?\d+ (?:min|minutes))? in\b/g, 'Blood sugar is at its peak right about now'],
-  [/\b(almost all|half) has moved on (?:by|after) \d+(?:\.\d+)? (?:h|hours)\b/gi, '$1 has moved on by this point'],
+  // (phase P2b, full tier: the stomach's "half" and "almost all" cards both said this way read as one line said twice,
+  // "In your stomach: ... moved on by this point.": the place word goes with the hour, the scene shows the stomach)
+  [/(?:\bIn your stomach: )?\b(almost all|half) has moved on (?:by|after) \d+(?:\.\d+)? (?:h|hours)\b/gi, '$1 has moved on by this point'],
   [/^About \d+(?:\.\d+)? (?:h|hours) in, half has left\b/g, 'By this point, half has left'],
   [/^Day or night: (\d+ mg) of caffeine\b/g, 'Day or night: $1 of it'], // (the caffeine just named, a third time in 15 s)
   [/\babsorbs it within minutes\b/g, 'absorbs it quickly'], // (phase 4f: honey, Reels, said "minutes" three times in 15 s)
@@ -734,6 +736,10 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // (phase P2: a line said another way, shorter, never opens a silence the voice had filled: "Blood sugar peaks now."
   // for "Blood sugar peaks 1 hour 15 minutes in." left 3.4 s before the next card)
   const flows = (o: NarrLine, y: string) => { const j = out.indexOf(o), nx = Math.min(out[j + 1]?.t ?? outro, outro), e = o.t + speakS(y); return nx - e <= 2.8 || hushed(e, nx) || e >= o.t + speakS(o.text) - 0.05; };
+  // (phase P2b, full tier: a line said another way never becomes a card, beat or tease said twice: no card, beat or
+  // tease repeats a line before it, the hook aside)
+  const unrepeated = (o: NarrLine, y: string) => o.id === 'hook' || (!(DEDUP.has(o.id) && out.some((p) => p !== o && p.id !== 'hook' && p.t <= o.t && repeats(shownText(y), p.text)))
+    && !out.some((p) => p !== o && DEDUP.has(p.id) && p.t >= o.t && repeats(p.text, shownText(y))));
   // (the end card's number is said at the end: no callback to it just before)
   let recalled = 0;
   // (phase 4i) the lines near `t` that say a word of `x` twice already, said another way where one wording leaves that
@@ -743,7 +749,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     const ws = [...stems(x)].filter((w) => !nameWords.has(w) && win.filter((o) => stems(o.text).has(w)).length >= VARIETY_MAX), undo: [NarrLine, string, string][] = [];
     for (const o of win) {
       if (o.id === 'hook' || !ws.some((w) => stems(o.text).has(w))) continue;
-      const v = variants(o.text).slice(1).find((y) => ws.every((w) => !stems(y).has(w)) && (!o.card || o.card.split('|').every((c) => variants(c).some((z) => y.toLowerCase().includes(z.slice(1).toLowerCase())))));
+      const v = variants(o.text).slice(1).find((y) => ws.every((w) => !stems(y).has(w)) && unrepeated(o, y) && (!o.card || o.card.split('|').every((c) => variants(c).some((z) => y.toLowerCase().includes(z.slice(1).toLowerCase())))));
       if (!v) continue;
       undo.push([o, o.text, o.say]);
       Object.assign(o, { text: shownText(v), say: speakable(v) });
@@ -887,12 +893,12 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     // (first: a card line nearby said another way, "Insulin brings it back down.", the card still read)
     const over = new Set([...overused(out, j, nameWords), ...out.flatMap((o, q) => (q > j && o.t < l.t + VARIETY_S ? overused(out, q, nameWords) : []))]);
     for (const o of out) if (o !== l && o.id === 'card' && Math.abs(o.t - l.t) < VARIETY_S && [...stems(o.text)].some((w) => over.has(w))) {
-      const v = variants(o.text).slice(1).find((y) => speakS(y) <= o.slotS && flows(o, y) && ![...stems(y)].some((w) => over.has(w)));
+      const v = variants(o.text).slice(1).find((y) => speakS(y) <= o.slotS && flows(o, y) && unrepeated(o, y) && ![...stems(y)].some((w) => over.has(w)));
       if (v) { Object.assign(o, { text: shownText(v), say: speakable(v) }); break; }
     }
     if (!overused(out, j, nameWords).length && !out.some((o, q) => q > j && o.t < l.t + VARIETY_S && overused(out, q, nameWords).length)) continue;
     // (phase P2: else the fact itself said another way, its numbers kept: "19 g of it, the slowest part.")
-    { const vb = variants(l.text).slice(1).find((y) => speakS(y) <= l.slotS && ![...stems(y)].some((w) => over.has(w))); if (vb) { Object.assign(l, { text: shownText(vb), say: speakable(vb) }); if (!overused(out, j, nameWords).length && !out.some((o, q) => q > j && o.t < l.t + VARIETY_S && overused(out, q, nameWords).length)) continue; } }
+    { const vb = variants(l.text).slice(1).find((y) => speakS(y) <= l.slotS && unrepeated(l, y) && ![...stems(y)].some((w) => over.has(w))); if (vb) { Object.assign(l, { text: shownText(vb), say: speakable(vb) }); if (!overused(out, j, nameWords).length && !out.some((o, q) => q > j && o.t < l.t + VARIETY_S && overused(out, q, nameWords).length)) continue; } }
     const rest = out.filter((o) => o !== l);
     const once = (y: string) => !(/driv/i.test(y) && rest.some((o) => /driv/i.test(o.text)));
     const x = beats().find((y) => once(y) && shownAt(y, l.t) && !(!cmp && saysAgain(y, rest)) && speakS(y) <= l.slotS && fresh(rest, y, l.t, nameWords) && !rest.some((o) => o.text === shownText(y)) && !(l.t < revealOf(y))
@@ -908,7 +914,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     if (!over.length) continue;
     // (never one that drops a time a "how fast" hook asks for)
     const keepQty = FAST_Q.test(`${n.hook?.line1 ?? ''} ${n.hook?.line2 ?? ''}`);
-    const v = variants(o.text).slice(1).find((y) => speakS(y) <= o.slotS && flows(o, y) && ![...stems(y)].some((w) => over.includes(w)) && !(keepQty && qtyOf(y).length < qtyOf(o.text).length));
+    const v = variants(o.text).slice(1).find((y) => speakS(y) <= o.slotS && flows(o, y) && unrepeated(o, y) && ![...stems(y)].some((w) => over.includes(w)) && !(keepQty && qtyOf(y).length < qtyOf(o.text).length));
     if (v) Object.assign(o, { text: shownText(v), say: speakable(v) });
   }
   // (v23: no close placed: the loop's place goes to it, the shortest number-free close that fits)
@@ -935,7 +941,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     let over = l ? overAt() : [];
     if (over.length) {
       for (const o of out) if (o !== l && o.id !== 'hook' && o.t < l.t && l.t - o.t < VARIETY_S && [...stems(o.text)].some((w) => over.includes(w))) {
-        const v = variants(o.text).slice(1).find((y) => speakS(y) <= o.slotS && flows(o, y) && ![...stems(y)].some((w) => over.includes(w)));
+        const v = variants(o.text).slice(1).find((y) => speakS(y) <= o.slotS && flows(o, y) && unrepeated(o, y) && ![...stems(y)].some((w) => over.includes(w)));
         if (v) { Object.assign(o, { text: shownText(v), say: speakable(v) }); over = overAt(); if (!over.length) break; }
       }
       const nums = qtyOf(l.text);
