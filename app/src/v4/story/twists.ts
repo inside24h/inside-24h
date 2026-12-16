@@ -286,3 +286,125 @@ export function leverState(code: string | null | undefined, parts: Part[]): Leve
   }
   return out;
 }
+
+// ---- Phase P4 (roadmap 2026-11-24, "Video twists, comparisons without ties, several bodies"): the video's twist ----
+// One twist moment per medium or long single video, at about 70 % of its story: the same food with ONE lever changed,
+// both runs fresh model runs (the levers above, nothing new in the science layer), or, for alcohol, the same drink in
+// three bodies. Which twist an item gets is decided by its class:
+//   alcohol   with a meal vs. on an empty stomach (withMeal, when the meal has no food of its own), else all at once vs.
+//             over 3 h (pace, several servings); a long cut, or a drink with neither: the 3-bodies strip (55 kg F,
+//             75 kg M, 95 kg M; Widmark through analyze), always with "Estimate · Never drive after drinking."
+//   caffeine  how fast your body clears it (metabolism: typical vs. slow, caffeineHalfLifeH), what is left 8 h later
+//   sugar     half the amount (portion), the blood sugar peak
+//   the rest  half the amount (portion), how long it stays in your gut (the route model's own curve)
+// Walking after a meal and food order are NOT twists before phase P8. Body labels are neutral: kg and sex only.
+/** The curve a video twist draws: a main curve, or what is still in the gut (the route model: stomach, duodenum, small intestine). */
+export type VideoCurve = MainCurve | 'gut';
+/** The three bodies of the strip (neutral labels: kg and sex only). */
+export const BODIES = [{ kg: 55, sex: 'female' as const, label: '55 kg F' }, { kg: 75, sex: 'male' as const, label: '75 kg M' }, { kg: 95, sex: 'male' as const, label: '95 kg M' }] as const;
+/** The words the 3-bodies strip always carries (owner decision). */
+export const BODIES_NOTE = 'Estimate · Never drive after drinking.';
+export const BODIES_LIMITS = 'US limit 0.08 % · EU 0.05 %';
+export interface BodyRow { label: string; kg: number; sex: 'female' | 'male'; /** blood alcohol peak, ‰ (g/L) */ peak: number; range: [number, number]; /** "0.03–0.06 %" */ text: string }
+export interface VideoTwist {
+  kind: 'ghost' | 'bodies'; key: string; lever: LeverKey | 'body'; curve: VideoCurve;
+  /** the card ("With a meal: the blood alcohol peak about 40% lower.") and the panel's or strip's title */ line: string; title: string;
+  fromText: string; toText: string;
+  /** the model delta (to − from) on the twist's own number; `text` is the card's words for it */ delta: StoryNumber;
+  /** the two runs' curves every 5 min (ghost: the old grey one and the new one in colour), in the curve's unit */ base: number[]; alt: number[];
+  /** the 3 bodies (bodies), lightest first */ bodies?: BodyRow[];
+  /** the small print the visual always carries */ note: string; grade: Level; sources: string[];
+}
+/** What is still in the gut each minute (stomach, duodenum, small intestine; the route model), in the route's unit. */
+export function gutOf(x: Analysis): number[] {
+  const r = x.built.route, out = new Array<number>(1441).fill(0);
+  if (!r) return out;
+  for (let m = 0; m <= 1440; m++) { const sg = r.segs(m) as Partial<Record<string, { amount: number }>>; out[m] = ['stomach', 'duodenum', 'small'].reduce((a, k) => a + Math.max(0, sg[k]?.amount ?? 0), 0); }
+  return out;
+}
+/** The minute after its fullest when what is in the gut is under 10 % of that (null: never within the day). */
+export function gutClearMin(y: readonly number[]): number | null {
+  let mx = 0, at = 0; for (let m = 0; m < y.length; m++) if (y[m] > mx) { mx = y[m]; at = m; }
+  if (!(mx > 0)) return null;
+  for (let m = at + 1; m < y.length; m++) if (y[m] < 0.1 * mx) return m;
+  return null;
+}
+/** A body of the strip: the person's own profile with that weight and sex (Widmark's body water through analyze). */
+export const bodyProfile = (p: Profile, b: { kg: number; sex: 'female' | 'male' }): Profile => ({ ...withMetabolism(p, metabolismOf(p)), weightKg: b.kg, sex: b.sex, oralContraceptives: false, latePregnancy: false });
+/** The same drink in the three bodies: each a fresh model run; the peak as a range in % (the video's BAC unit). */
+export function bodiesOf(parts: Part[], p: Profile, overMin = 0): BodyRow[] {
+  return BODIES.map((b) => {
+    const x = analyze(parts, bodyProfile(p, b), overMin), bac = x.built.bac, peak = bac && (x.built.alcoholG ?? 0) > 1 ? alcoholClock(bac).peak : 0, range = bacRange(peak);
+    return { label: b.label, kg: b.kg, sex: b.sex, peak, range, text: `${(range[0] / 10).toFixed(2)}–${(range[1] / 10).toFixed(2)} %` };
+  });
+}
+const pctOf = (d: number, base: number) => Math.round((100 * Math.abs(d)) / Math.max(1e-9, Math.abs(base)) / 5) * 5;
+/** The video's twist for an item (null: none: water-like items with nothing to change are listed by the tests).
+ *  `cut`: a long cut of alcohol shows the 3 bodies; `seed` picks a card's wording (two foods of a class word it apart). */
+export function videoTwistOf(parts: Part[], profile: Profile, overMin = 0, x0?: Analysis, cut: 'long' | 'medium' | 'short' = 'medium', seed = 0): VideoTwist | null {
+  const inp: WhatIfInput = { parts, profile, overMin };
+  const x = x0 ?? analyze(parts, profile, overMin);
+  const curve = mainCurveOf(x);
+  const pick = <T,>(xs: readonly T[]) => xs[Math.abs(Math.floor(seed)) % xs.length];
+  const runs = (from: LeverState, to: LeverState) => ({ a: runWhatIf(inp, from), b: runWhatIf(inp, to), pa: applyLevers(inp, from).profile, pb: applyLevers(inp, to).profile });
+  const num = (key: string, value: number, unit: string, text: string, grade: Level, sources: string[]): StoryNumber => ({ key: `twist.${key}`, value: r2(value), unit, text, grade, sources: [...sources], origin: 'model', itemSpecific: true });
+  const ghost = (key: string, lever: LeverKey, c: VideoCurve, title: string, fromText: string, toText: string, line: string, d: StoryNumber, a: Analysis, b: Analysis, note: string): VideoTwist => {
+    const L = LEVERS[lever], cv = (y: Analysis) => (c === 'gut' ? every5(gutOf(y)) : every5(curveOf(y, c)));
+    return { kind: 'ghost', key, lever, curve: c, line, title, fromText, toText, delta: d, base: cv(a), alt: cv(b), note, grade: L.grade, sources: [...L.sources] };
+  };
+  if (curve === 'bac') {
+    const est = `Estimate for ${profile.weightKg} kg · ${DRIVE_NOTE}`;
+    const twist = (key: 'withMeal' | 'pace', from: LeverState, to: LeverState, title: string, fromText: string, toText: string, lines: (p: number) => string[]) => {
+      const { a, b } = runs(from, to), pa = a.built.bac ? alcoholClock(a.built.bac).peak : 0, pb = b.built.bac ? alcoholClock(b.built.bac).peak : 0, d = pb - pa, p = pctOf(d, pa);
+      if (!(pa > 0.005) || p < 10 || d >= 0) return null;
+      const line = pick(lines(p));
+      return ghost(key, key, 'bac', title, fromText, toText, line, num(key, d, '‰', `the peak about ${p}% lower`, LEVERS[key].grade, LEVERS[key].sources), a, b, est);
+    };
+    const g = cut === 'long' ? null : (!x.built.alcoholFed ? twist('withMeal', { withMeal: 0 }, { withMeal: 1 }, 'Empty stomach vs. with a meal', 'Empty stomach', 'With a meal',
+      (p) => [`With a meal: a ${p}% lower peak.`, `Food first: the peak ${p}% lower.`, `Fed: blood alcohol peaks ${p}% lower.`]) : null)
+      ?? (canPace(parts) ? twist('pace', { pace: 0 }, { pace: 180 }, 'All at once vs. over 3 h', 'All at once', 'Over 3 h',
+        (p) => [`Over 3 h: the peak ${p}% lower.`, `Spread over 3 h: a ${p}% lower peak.`]) : null);
+    if (g) return g;
+    const bodies = bodiesOf(parts, profile, overMin);
+    if (!(bodies[0].peak > 0.005) || !(bodies[0].peak > bodies[1].peak && bodies[1].peak > bodies[2].peak)) return null;
+    const d = bodies[0].peak - bodies[2].peak, L = LEVERS.weight;
+    const line = pick(['Which body are you? 55, 75, 95 kg.', 'One drink, three bodies: 55, 75, 95 kg.']);
+    return { kind: 'bodies', key: 'bodies', lever: 'body', curve: 'bac', line, title: 'Same drink, three bodies', fromText: BODIES[0].label, toText: BODIES[2].label,
+      delta: num('bodies', d, '‰', `${bodies[0].text} vs ${bodies[2].text} at the peak`, L.grade, L.sources), base: [], alt: [], bodies, note: BODIES_NOTE, grade: L.grade, sources: [...L.sources] };
+  }
+  if (curve === 'caffeine') {
+    const m0 = metabolismOf(profile), m1 = m0 === 2 ? 0 : 2, { a, b } = runs({ metabolism: m0 }, { metabolism: m1 });
+    const at = 480, va = curveOf(a, 'caffeine')[at], vb = curveOf(b, 'caffeine')[at], d = Math.round(vb) - Math.round(va);
+    if (Math.abs(d) >= 2) {
+      const slow = m1 === 2, hA = Math.round(caffeineHalfLifeH(applyLevers(inp, { metabolism: m0 }).profile) * 10) / 10, hB = Math.round(caffeineHalfLifeH(applyLevers(inp, { metabolism: m1 }).profile) * 10) / 10;
+      const line = slow ? pick([`Cleared slowly: ${d} mg more left 8 h later.`, `Slow clearance: ${d} mg more after 8 h.`])
+        : pick([`Cleared fast: ${-d} mg less left 8 h later.`, `Fast clearance: ${-d} mg less after 8 h.`]);
+      return ghost('metabolism', 'metabolism', 'caffeine', `Half-life ${hA} h vs. ${hB} h`, `${METABOLISM[m0].word} · ${hA} h`, `${METABOLISM[m1].word} · ${hB} h`, line,
+        num('metabolism', d, 'mg', `${d >= 0 ? '+' : ''}${d} mg 8 h later`, LEVERS.metabolism.grade, LEVERS.metabolism.sources), a, b, 'Estimate · how fast a body clears caffeine varies');
+    }
+  }
+  if (curve === 'glucose' || curve === 'caffeine') {
+    const { a, b } = runs({ portion: 1 }, { portion: 0.5 }), pa = a.sugarPeak ?? 0, pb = b.sugarPeak ?? 0, d = pb - pa, p = pctOf(d, pa);
+    if (pa >= 0.3 && p >= 10 && d < 0) {
+      const line = pick([`Half as much: a ${p}% smaller rise.`, `Half the portion: ${p}% less rise.`]);
+      return ghost('portion', 'portion', 'glucose', 'All of it vs. half', 'All of it', 'Half', line, num('portion', d, 'mmol/L', `the rise about ${p}% smaller`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · people differ about ±40%');
+    }
+  }
+  // (everything else: half the amount, how long it stays in your gut; the route model's own curve)
+  {
+    const { a, b } = runs({ portion: 1 }, { portion: 0.5 }), ga = gutOf(a), gb = gutOf(b), ca = gutClearMin(ga), cb = gutClearMin(gb);
+    const unit = x.built.route?.unit ?? 'g', mxA = Math.max(...ga), mxB = Math.max(...gb);
+    if (!(mxA >= 5)) return null;
+    if (ca !== null && cb !== null && ca - cb >= 15) {
+      const d = cb - ca, t = durText(-d);
+      const line = pick([`Half as much: gut empty ${t} sooner.`, `Half the portion: done ${t} sooner.`]);
+      return ghost('portionGut', 'portion', 'gut', 'All of it vs. half', 'All of it', 'Half', line, num('portionGut', d, 'min', `${t} sooner`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · digestion speed varies');
+    }
+    const d = mxB - mxA, v = Math.round(-d);
+    if (v < 2) return null;
+    const line = pick([`Half as much: ${v} ${unit} less to digest.`, `Half the portion: ${v} ${unit} less inside.`]);
+    return ghost('portionGut', 'portion', 'gut', 'All of it vs. half', 'All of it', 'Half', line, num('portionGut', d, unit, `${v} ${unit} less at its fullest`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · digestion speed varies');
+  }
+}
+/** The never-drive line in a twist's small print (the video's one approved driving wording, video-body DRIVE_WARN). */
+const DRIVE_NOTE = 'Never drive after drinking.';

@@ -717,11 +717,13 @@ describe('round 16: starch only with starch, every comparison asks, caffeine sho
     }
     expect(failed(bad)).toEqual([]);
   });
-  it('every comparison, every cut, asks a guess and answers it (a near tie as "Almost the same.")', () => {
+  it('every comparison, every cut, asks a guess and answers it; phase P4: never a tie ("Almost the same." is impossible), and two drinks alike in every way ask nothing and say so', () => {
     const bad: string[] = [];
     for (const [qa, qb] of PAIRS) for (const cut of CUTS) {
       const cp = comparePlan(run(qa)!, run(qb)!, P, cut);
-      if (!cp.guess) { bad.push(`${qa} vs ${qb} ${cut}: no guess`); continue; }
+      // (phase P4: no question is asked only when no question has a clear answer; the end frame then says they are alike)
+      if (!cp.guess) { if (!(cp.plan.cmp5?.end?.lines ?? []).some((l) => /^Alike on /.test(l.text))) bad.push(`${qa} vs ${qb} ${cut}: no guess, and no "Alike on" on its end frame`); continue; }
+      if (/^Almost the same/.test(cp.guess.answer1)) bad.push(`${qa} vs ${qb} ${cut}: a tie asked`);
       if (!cp.plan.cues.some((c) => c.kind === 'peak')) bad.push(`${qa} vs ${qb} ${cut}: no answer`);
       if (/^Almost the same/.test(cp.guess.answer1) && !/\d+ .* vs \d+ /.test(cp.guess.answer2)) bad.push(`${qa} vs ${qb}: a tie without its numbers`);
     }

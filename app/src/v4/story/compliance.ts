@@ -52,7 +52,7 @@ export const BANNED = /\b(cure[sd]?|detox|burn (it|them) off|weight loss|fat[- ]
 // drive." and "Alcohol-free 9+ h. Don't drive.", 10.8 s of its 48 s; the critiques of 10-29 and 10-30 had already
 // flagged the second) ----
 /** The ONE driving wording a video may show or say: the approved warning (video-body DRIVE_WARN, the same words). */
-export const VIDEO_DRIVE_WARN = 'Never safe to drive after drinking.';
+export const VIDEO_DRIVE_WARN = 'Never drive after drinking.';
 /** Any driving word. */
 export const DRIVE_ANY = /\bdriv(?:e|es|ing|er|ers|en)\b/i;
 /** The most distinct driving wordings one video has (and that one is VIDEO_DRIVE_WARN). */
@@ -62,10 +62,10 @@ export const MAX_DRIVE_WORDINGS = 1;
  *  time when you are). */
 export const VIDEO_LEXICON: LexEntry[] = [
   ...LEXICON,
-  { id: 'drive-wording', re: /^(?!\s*Never safe to drive after drinking\.?\s*$).*\bdriv(?:e|es|ing|er|ers|en)\b/is, why: 'a video says only the one approved driving warning' },
+  { id: 'drive-wording', re: /^(?!\s*Never drive after drinking\.?\s*$).*\bdriv(?:e|es|ing|er|ers|en)\b/is, why: 'a video says only the one approved driving warning' },
   { id: 'safe-when', re: /\b(?:when|until|once|before)\s+(?:you(?:['’]re| are)|it(?:['’]s| is))\s+(?:safe|ok|okay|fine|fit)\b/i, why: 'implies a time when it is safe' },
 ];
-/** The video lexicon entries a string breaks (a line of DRIVE warning wrapped in two, "Never safe to drive" /
+/** The video lexicon entries a string breaks (a line of DRIVE warning wrapped in two, "Never drive" /
  *  "after drinking.", is the warning, not a new wording). */
 export function videoComplianceHits(s: string): LexEntry[] {
   if (!s) return [];
@@ -80,7 +80,7 @@ export function driveWordings(texts: readonly string[]): string[] {
   for (const s of texts) {
     const t = (s ?? '').replace(/\s+/g, ' ').trim();
     if (!DRIVE_ANY.test(t)) continue;
-    // (the warning itself, a wrapped first part of it, or a row that carries it: "BAC 0.01 % · Never safe to drive after drinking.")
+    // (the warning itself, a wrapped first part of it, or a row that carries it: "BAC 0.01 % · Never drive after drinking.")
     const isWarn = VIDEO_DRIVE_WARN.startsWith(t) || (t.includes(VIDEO_DRIVE_WARN) && !DRIVE_ANY.test(t.split(VIDEO_DRIVE_WARN).join(' ')));
     out.add(isWarn ? VIDEO_DRIVE_WARN : t);
   }

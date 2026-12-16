@@ -661,7 +661,7 @@ export default function AppV4() {
     if (!x5 || !kitReady || !wantVideo) return null;
     const name = shortName(videoName);
     return worthyCut(vidCut, (c) => { const v = spineFor(x5, hook4, name, profile, c, chaptersNow); return { v, plan: planOfCut(c, v, v.sp.hook) }; },
-      (o, c) => filmSingle({ x: x5, plan: o.plan, cut: c, hook: o.v.sp.hook, name, nums: o.v.sp.nums, story: { guess: !!o.v.sp.guess, cheat: o.v.sp.end.cheat.length, alcohol: o.v.base.alcohol } }));
+      (o, c) => filmSingle({ x: x5, plan: o.plan, cut: c, hook: o.v.sp.hook, name, nums: o.v.sp.nums, story: { guess: !!o.v.sp.guess, twist: !!o.plan.spine?.twist, cheat: o.v.sp.end.cheat.length, alcohol: o.v.base.alcohol } }));
   }, [x5, kitReady, wantVideo, hook4.line1, hook4.line2, videoName, profile, vidCut, chaptersNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const v5 = useMemo((): V5 | null => (worthy ? worthy.v : x5 && kitReady ? spineFor(x5, hook4, shortName(videoName), profile, vidCut, chaptersNow) : null), [worthy, x5, kitReady, hook4.line1, hook4.line2, videoName, profile, vidCut, chaptersNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const madeCut: Cut = worthy?.plan.cut ?? vidCut;
@@ -773,7 +773,7 @@ export default function AppV4() {
     // (phase 4h: QA renders record what every frame draws, scripts/render-sample.mjs writes it next to the video)
     const tele = !!HASH.get('render');
     if (tele) teleStart({ kind: 'single', cut: madeCut, seconds: plan.seconds, fps: 30, hook: `${hookNow.line1}\n${hookNow.line2}`, name: shortName(videoName),
-      ...(v5 ? { nums: v5.sp.nums, story: { guess: !!v5.sp.guess, cheat: v5.sp.end.cheat.length, alcohol: v5.base.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } } : {}) }); // (phase P2: the story's numbers, for the density checks)
+      ...(v5 ? { nums: v5.sp.nums, story: { guess: !!v5.sp.guess, twist: !!plan.spine?.twist, cheat: v5.sp.end.cheat.length, alcohol: v5.base.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } } : {}) }); // (phase P2: the story's numbers, for the density checks)
     const opts = { sound: vidSound !== 'none', soundMode: vidSound === 'sfx' ? 'sfx' as const : 'music' as const,
       soundFx: { fizzy: isFizzy(PRODUCT.name), solid: /bite/i.test(story.chapters[0]?.title ?? ''), seed: vSeed }, onTick: recTick,
       // the camera starts on the cold open's shot (the peak's organ), already set by the warm-up frames

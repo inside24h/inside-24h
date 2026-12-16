@@ -15,6 +15,10 @@ import { passesCompliance } from './compliance';
 import { ALL_CLAIMS } from './depth';
 import { applyLevers, cleanLever, curveOf, diffOf, every5, LEVER_KEYS, leverCode, LEVERS, leversFor, leverNow, leverState, mainCurveOf, METABOLISM, metabolismOf, numbersOfRun,
   runWhatIf, twistsOf, withMetabolism, type LeverKey, type LeverState, type WhatIfInput } from './twists';
+import { bodiesOf, BODIES, BODIES_NOTE, bodyProfile, gutClearMin, gutOf, videoTwistOf } from './twists';
+import { driveIssues, videoComplianceHits } from './compliance';
+import { DRIVE_WARN } from '../video-body';
+import { genericCard, isCard } from '../video-beats';
 import WHATIF_SRC from '../explore/WhatIf.tsx?raw';
 
 const ITEMS = sweep(auditItems());
@@ -160,4 +164,64 @@ describe('phase P5: the sliders use only the levers twists.ts declares', () => {
     expect(named.filter((k) => !LEVER_KEYS.includes(k as LeverKey))).toEqual([]);
     expect(src).toMatch(/leversFor\(run\.x, parts\)/);
   });
+});
+
+// ---- Phase P4 (roadmap 2026-11-24, "Video twists, comparisons without ties, several bodies"): the video's twist ----
+describe('phase P4: the video twist (story/twists videoTwistOf), every item × variant × cut', () => {
+  const CUTS = ['medium', 'long'] as const;
+  /** Items × cuts with no twist (none today; a new one is listed here, never silently). */
+  const NO_TWIST: string[] = [];
+  it('a twist for every medium and long video; each delta and curve is a fresh model run; only declared levers; the lexicon', () => {
+    const bad: string[] = [], none: string[] = [];
+    let n = 0;
+    for (const it0 of ITEMS) for (const cut of CUTS) {
+      n++;
+      const t = videoTwistOf(it0.parts, AUDIT_PROFILE, 0, it0.x, cut, n);
+      if (!t) { none.push(`${it0.id}/${cut}`); continue; }
+      const inp: WhatIfInput = { parts: it0.parts, profile: AUDIT_PROFILE, overMin: 0 };
+      if (t.lever !== 'body' && !LEVER_KEYS.includes(t.lever)) bad.push(`${it0.id}: undeclared lever ${t.lever}`);
+      if (/walk|order|step|exercise/i.test(`${t.lever} ${t.key}`)) bad.push(`${it0.id}: a P8 lever ${t.lever}`);
+      for (const s of [t.line, t.title, t.fromText, t.toText, t.delta.text, t.note, ...(t.bodies ?? []).flatMap((b) => [b.label, b.text])]) {
+        if (videoComplianceHits(s).length && s !== t.note) bad.push(`${it0.id}: video lexicon: ${s}`);
+        if (!passesCompliance(s)) bad.push(`${it0.id}: lexicon: ${s}`);
+      }
+      if (driveIssues([t.line, t.title, t.fromText, t.toText, t.delta.text, t.note]).length) bad.push(`${it0.id}: driving words: ${driveIssues([t.line, t.note]).join(' / ')}`);
+      if (!isCard(t.line) || genericCard(t.line)) bad.push(`${it0.id}: the card "${t.line}" is no numbered card`);
+      if (!t.sources.length || !t.sources.every((id) => tipSource(id))) bad.push(`${it0.id}: sources ${t.sources.join()}`);
+      if (t.delta.origin !== 'model' || !Number.isFinite(t.delta.value)) bad.push(`${it0.id}: delta ${JSON.stringify(t.delta)}`);
+      if (t.kind === 'bodies') {
+        if (mainCurveOf(it0.x) !== 'bac' || t.curve !== 'bac') bad.push(`${it0.id}: bodies without alcohol`);
+        if (t.note !== BODIES_NOTE || !t.note.includes(DRIVE_WARN) || !/^Estimate\b/.test(t.note)) bad.push(`${it0.id}: the strip's note "${t.note}"`);
+        const rows = t.bodies ?? [];
+        if (rows.length !== 3 || rows.some((b) => !/^\d+ kg [FM]$/.test(b.label))) bad.push(`${it0.id}: body labels ${rows.map((b) => b.label).join(' / ')}`);
+        rows.forEach((b, i) => { const fresh = analyze(it0.parts, bodyProfile(AUDIT_PROFILE, BODIES[i]), 0); const pk = alcoholClock(fresh.built.bac!).peak; if (!near(b.peak, pk)) bad.push(`${it0.id} ${b.label}: ${b.peak} vs fresh ${pk}`); });
+        if (!(rows[0].peak > rows[1].peak && rows[1].peak > rows[2].peak)) bad.push(`${it0.id}: peaks not falling with weight ${rows.map((b) => b.peak.toFixed(3)).join(' ')}`);
+        if (Math.abs(t.delta.value - Math.round((rows[0].peak - rows[2].peak) * 100) / 100) > 1e-9) bad.push(`${it0.id}: bodies delta`);
+        continue;
+      }
+      const lever = t.lever as LeverKey, from = { [lever]: lever === 'portion' ? 1 : lever === 'metabolism' ? metabolismOf(AUDIT_PROFILE) : lever === 'withMeal' ? 0 : 0 } as LeverState;
+      const to = { [lever]: lever === 'portion' ? 0.5 : lever === 'metabolism' ? (metabolismOf(AUDIT_PROFILE) === 2 ? 0 : 2) : lever === 'withMeal' ? 1 : 180 } as LeverState;
+      const qa = applyLevers(inp, from), qb = applyLevers(inp, to), a = analyze(qa.parts, qa.profile, qa.overMin), b = analyze(qb.parts, qb.profile, qb.overMin);
+      const cv = (x: typeof a) => (t.curve === 'gut' ? every5(gutOf(x)) : every5(curveOf(x, t.curve)));
+      if (!cv(a).every((v, i) => near(v, t.base[i])) || !cv(b).every((v, i) => near(v, t.alt[i]))) bad.push(`${it0.id} ${t.key}: curves are not the fresh runs`);
+      const want = t.curve === 'bac' ? alcoholClock(b.built.bac!).peak - alcoholClock(a.built.bac!).peak : t.curve === 'caffeine' ? Math.round(curveOf(b, 'caffeine')[480]) - Math.round(curveOf(a, 'caffeine')[480])
+        : t.curve === 'glucose' ? (b.sugarPeak ?? 0) - (a.sugarPeak ?? 0) : t.delta.unit === 'min' ? (gutClearMin(gutOf(b)) ?? NaN) - (gutClearMin(gutOf(a)) ?? NaN) : Math.max(...gutOf(b)) - Math.max(...gutOf(a));
+      if (Math.abs(t.delta.value - Math.round(want * 100) / 100) > 1e-9) bad.push(`${it0.id} ${t.key}: delta ${t.delta.value} vs fresh ${want}`);
+      if (t.lever === 'withMeal' && it0.x.built.alcoholFed) bad.push(`${it0.id}: "with a meal" on a meal with food`);
+      if (t.lever === 'pace' && !canPace(it0.parts)) bad.push(`${it0.id}: pace on one serving`);
+    }
+    console.log(`[P4 twists] ${n - none.length} of ${n} item × cut have a twist`);
+    expect(bad.slice(0, 20)).toEqual([]);
+    expect(none.filter((x) => !NO_TWIST.includes(x))).toEqual([]);
+    expect((n - none.length) / n).toBeGreaterThanOrEqual(0.9);
+  }, 900_000);
+  it('the 3 bodies: blood alcohol peaks fall with weight for every alcohol item; a long cut of alcohol shows them', () => {
+    const bad: string[] = [];
+    for (const it0 of ITEMS.filter((i) => mainCurveOf(i.x) === 'bac')) {
+      const rows = bodiesOf(it0.parts, AUDIT_PROFILE, 0);
+      if (!(rows[0].peak > rows[1].peak && rows[1].peak > rows[2].peak)) bad.push(`${it0.id}: ${rows.map((b) => b.peak.toFixed(3)).join(' ')}`);
+      if (videoTwistOf(it0.parts, AUDIT_PROFILE, 0, it0.x, 'long')?.kind !== 'bodies') bad.push(`${it0.id}: no bodies in the long cut`);
+    }
+    expect(bad).toEqual([]);
+  }, 900_000);
 });

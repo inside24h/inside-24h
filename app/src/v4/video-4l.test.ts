@@ -36,7 +36,7 @@ const AFTER_BED: Profile = { ...AUDIT_PROFILE, drinkAtMin: 23 * 60 + 30 };
 describe('phase 4l: the checks catch what the critic saw in the v34 videos (timelines made by hand)', () => {
   it('N1: "BEDTIME" at +0:11, and a NEXT chip naming it', () => {
     const tl = handMade(20, 'When are 14 g out of you?\nAperol spritz: 14 g of alcohol.', (t) => ({
-      clock: mmss(t < 7 ? 1 + t * 1.4 : 10 + (t - 7) * 1.2), bac: 'BAC 0.01 % US limit 0.08 % EU limit 0.05 % Never safe to drive after drinking.',
+      clock: mmss(t < 7 ? 1 + t * 1.4 : 10 + (t - 7) * 1.2), bac: 'BAC 0.01 % US limit 0.08 % EU limit 0.05 % Never drive after drinking.',
       card: t < 5.8 ? 'FIRST SIP | About 1 US standard drink.' : t < 7 ? undefined : 'BEDTIME | There is still alcohol in your blood.',
       ...(t >= 5.8 && t < 7 ? { next: true, texts: [{ x0: 0, y0: 0, x1: 10, y1: 10, text: 'NEXT · +0:11 · Bedtime' }] } : {}),
     }));

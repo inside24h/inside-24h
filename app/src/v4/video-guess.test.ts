@@ -38,8 +38,11 @@ describe('the comparison guess', () => {
       }
       if (g.kind === 'blood') expect(g.decidedMin).toBeLessThan(1440);
       // the race bars end where the answer says: the winner's bar is full at the decided minute, the loser's not yet
-      if (!['sugar', 'sugarG', 'kcal', 'alcohol'].includes(g.kind)) { expect(g.progress[g.winner][g.decidedMin]).toBe(1); expect(g.progress[loser][g.decidedMin]).toBeLessThan(1); }
+      if (!['sugar', 'sugarG', 'kcal', 'alcohol', 'nutrient'].includes(g.kind)) { expect(g.progress[g.winner][g.decidedMin]).toBe(1); expect(g.progress[loser][g.decidedMin]).toBeLessThan(1); }
       if (g.kind === 'sugarG') expect([A, B][g.winner].sugarG!).toBeGreaterThan([A, B][loser].sugarG!); // (round 15)
+      // (phase P4: never a tie: the answer's two values are at least TIE_SHARE apart; a nutrient question's winner has more of it)
+      expect(g.answer1).not.toMatch(/^Almost the same/);
+      if (g.kind === 'nutrient') { const k = (/protein/.test(g.question) ? 'protein' : /fiber/.test(g.question) ? 'fiber' : 'fat') as 'protein' | 'fiber' | 'fat'; expect([A, B][g.winner][k]!).toBeGreaterThan([A, B][loser][k]!); }
       expect(`${g.question} ${g.answer1} ${g.answer2} ${g.recap}`).not.toMatch(/\b(wins?|best|better|healthy)\b/i);
     });
   }
@@ -71,10 +74,14 @@ describe('the comparison guess', () => {
     expect(chooseGuess({ name: 'A', stomach: flat(30, 30) }, { name: 'B', stomach: flat(90, 500) })?.kind).not.toBe('stomach'); // (round 16: it asks something else)
     expect(chooseGuess({ name: 'A', stomach: flat(30, 330) }, { name: 'B', stomach: flat(90, 340) })?.kind).toBe('stomach');
   });
-  it('a near-tie is never a race; round 16: the plain question answers it honestly ("Almost the same.")', () => {
+  it('a near-tie is never a race; phase P4: never a question whose answer is a tie ("Almost the same." is impossible)', () => {
     const flat = (t: number) => Float32Array.from({ length: 1441 }, (_, m) => (m < 1 ? 0 : m < t ? 100 : 0));
-    const g = chooseGuess({ name: 'A', stomach: flat(60), kcal: 100 }, { name: 'B', stomach: flat(66), kcal: 104 })!;
-    expect(g.kind).toBe('kcal'); expect(g.answer1).toBe('Almost the same.');
+    // (100 vs 104 kcal and nothing else to tell them apart: no question at all)
+    expect(chooseGuess({ name: 'A', stomach: flat(60), kcal: 100 }, { name: 'B', stomach: flat(66), kcal: 104 })).toBeNull();
+    // (the same kcal, but 3 g vs 12 g of protein: the axis with the biggest difference is asked)
+    const g = chooseGuess({ name: 'A', stomach: flat(60), kcal: 100, protein: 3, fat: 4 }, { name: 'B', stomach: flat(66), kcal: 104, protein: 12, fat: 4.2 })!;
+    expect(g.kind).toBe('nutrient'); expect(g.question).toBe('Guess: which has more protein?'); expect(g.winner).toBe(1); expect(g.answer1).toBe('More protein: B.');
+    expect(g.answer1).not.toMatch(/Almost/);
     expect(chooseGuess({ name: 'A', stomach: flat(30) }, { name: 'B', stomach: flat(90) })?.winner).toBe(0);
   });
   it('plain times', () => { expect(aboutTime(23)).toBe('about 25 min'); expect(aboutTime(95)).toBe('about 1½ h'); expect(aboutTime(180)).toBe('about 3 h'); });

@@ -7,7 +7,7 @@ import { beatLines, CAF_PEAK_CARD, eventMin, isCard, MORNING_NO_FACT, SUGAR_PEAK
 import { chooseGuess, guessSideOf, type Guess } from './video-guess';
 import { hookClassOf, macrosOf, seedOf, type Hook } from './video-hook';
 import { DULL, FPS, LENGTH, outroSeconds, PACE_FAST, PACE_MEAL, planCompare, planVideo, readSeconds, SAFETY, sentences, stopValue, SURGE_FROM, TEASE_HUMAN, withCmpLulls, withLullCards, withSpine, type Cut, type Plan, type PlanFx, type StopIn, type SurgeKind, type VFrame } from './video-plan';
-import { CmpSide, cmpEndOf, cmpVerdictOf, estimateFacts, guessOf, sourcesLine, spineOf, videoSources, type Spine, type SpineIn } from './video-segments';
+import { CmpSide, cmpEndOf, cmpVerdictOf, estimateFacts, guessOf, sourcesLine, spineOf, twistSpot, videoSources, type Spine, type SpineIn } from './video-segments';
 /** Phase P2b (M11): the honest facts per 10 s a plan aims for (above SPINE.FACTS_PER_10S, the margin the estimate needs). */
 export const DENSITY_PLAN = 3.4;
 /** Phase P2b (M11): a video whose honest facts come slower than DENSITY_PLAN is laid out shorter than its cut's least
@@ -18,6 +18,8 @@ export const SHORTEN_FOR_DENSITY = false;
 import { AXIS_KEYS } from './story/types';
 import { RUBRIC } from './story/axes';
 import { clock12, storyOf } from './story/foodStory';
+import { videoTwistOf } from './story/twists';
+import { axisWinner } from './story/versus';
 /** Phase P2: a lull's title when it shows the live curve's value (no number of the story was left for it). */
 export const LIVE_TITLE = 'Right now';
 import { BAC_LULL_TITLE, bacTrendAt, bacPlain, cardNamed, DEFAULT_BAC_BODY, dominantAt, placeOfCard, SEG_FOCUS_V, inText, mainGauge, presentAt, sugarPlain, TG_GAUGE, SUGAR_CLAIM, sugarClaimTrue, takenUpAt, urinePeak, whereCard, whereGauge, type BuiltLike } from './video-body';
@@ -509,7 +511,7 @@ export function singleStops(story: { chapters: ChapterLike[] }, ctx: BeatCtx, wh
   })
     // (phase 4k, critique 2026-11-21, M2: "NEXT MORNING / The alcohol should be gone. / Don't drive after drinking." stood
     // 4-7 s over a still body, after the video had said when the alcohol is gone, "should be gone" read as doubt): a
-    // morning with no fact of its own is left out; the BAC chip says "Never safe to drive after drinking." with every
+    // morning with no fact of its own is left out; the BAC chip says "Never drive after drinking." with every
     // number, and the alcohol-gone moment "We can't tell when you're safe to drive."
     .filter((s) => !(/^Next morning$/i.test(s.title) && (s.lines ?? []).every((l) => MORNING_NO_FACT.test(l))))
     // (one with a fact says it first, with its driving card, so a cut that keeps only its first cards keeps the fact)
@@ -606,7 +608,7 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   const bedClock = clock12(profile.bedtimeMin); // (phase P2b: a 12-hour clock, US English)
   const gq = chooseGuess(guessSideOf(a, cmpName(a.label)), guessSideOf(b, cmpName(b.label)), { bedMin, seed: seedOf(`${a.label} vs ${b.label}`) }); // (phase 4b, M5: the question in its own words)
   // (phase P2: the guessed number is said by neither side before the answer: their budgets keep it for the answer)
-  const hidden = gq?.kind === 'sugarG' ? ['sugarG', 'sugarCubes'] : gq?.kind === 'kcal' ? ['kcal', 'energyDensity'] : gq?.kind === 'alcohol' ? ['alcoholG'] : [];
+  const hidden = gq?.kind === 'sugarG' ? ['sugarG', 'sugarCubes'] : gq?.kind === 'kcal' ? ['kcal', 'energyDensity'] : gq?.kind === 'alcohol' ? ['alcoholG'] : gq?.kind === 'nutrient' ? [/protein/.test(gq.question) ? 'proteinG' : /fiber/.test(gq.question) ? 'fiberG' : 'fatG'] : [];
   const v5 = [a, b].map((x) => { const st = storyOf(x, x.parts, profile); return new CmpSide({ story: st, hook: { line1: '', line2: '' }, name: cmpName(x.label), cut, endLines: [], built: x.built as SpineIn['built'], chapters: x.built.story.chapters, alcohol: (x.built.alcoholG ?? 0) > 1, caffeineMg: x.built.caffeine.doseMg, bed: bedClock }, [`${Math.round(x.kcal)} kcal`], hidden); });
   const cardsV5 = (x: Analysis, ls: string[], min: number) => ls.map((l) => v5[x === a ? 0 : 1].card(l, min)).filter(Boolean); // (a quiet card leaves the side quiet: no line)
   const race = gq && gq.kind !== 'bedtime' ? { a: gq.progress[0], b: gq.progress[1] } : null; // (no race for "still in you at bedtime")
@@ -622,14 +624,14 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   // (one action on the end frame: the side whose action says a number of its own, else the left one)
   const acts = v5.map((s, k) => { const x = s.action(); return x ? { ...x, who: cmpName((k ? b : a).label) } : null; }), act = acts.find((x) => x && /\d/.test(x.line)) ?? acts.find(Boolean);
   const wa = worst(a), wb = worst(b), verdictNow = cmpVerdictOf(verdictOf(a, b, profile.glucoseUnit, gq && { tie: /^Almost the same/.test(gq.answer1) }), axes5);
-  const end5 = cmpEndOf(axes5, [cmpName(a.label), cmpName(b.label)], [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), gq?.recap, sources5, cut, outroSeconds(cut, true), act ? `${act.who} · ${act.line}` : undefined, verdictNow);
+  const end5 = cmpEndOf(axes5, [cmpName(a.label), cmpName(b.label)], [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), gq?.recap, sources5, cut, outroSeconds(cut, true), act ? `${act.who} · ${act.line}` : undefined, verdictNow, AXIS_KEYS.map((k) => axisWinner(k, st5[0], st5[1])));
   const nonAlc = [a, b].filter((x) => (x.built.alcoholG ?? 0) <= 1), pk = [...nonAlc, a, b].map((x) => peakOf(x.built, x.glucose !== undefined)).find((x) => x !== undefined);
   // the impact lands on the answer when there is a guess (the moment the race is decided), else on the peak
   const hit = gq ? Math.round(gq.decidedMin) : pk;
   // round 10: the bloodstream surge on the first side that has one (the same order as the peak: no alcohol first)
   const sg = ([...nonAlc, a, b].map((x) => { const s = surgeOf(x.built, x.glucose !== undefined); return s && { ...s, side: (x === a ? 0 : 1) as 0 | 1 }; })).find((x) => !!x);
   const fx: PlanFx = { calmDay: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), paceMin: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1 || x.built.caffeine.doseMg > 0) ? PACE_FAST : PACE_MEAL /* (phase 4k, M1) */, surge: sg, peakMin: hit, teaserMin: hit, drinkAtMin: profile.drinkAtMin, wakeMin: profile.wakeMin, verdict: true, verdictTrophy: /^🏆/.test(verdictNow), outroS: end5.seconds, ...(cut === 'short' ? { celebS: 0.5 } : {}),
-    lights: wa.flatMap((l, i) => [l, wb[i] ?? 0]).slice(0, 8), race: gq && gq.kind !== 'sugar' && gq.kind !== 'bedtime' && gq.kind !== 'alcohol' && gq.kind !== 'sugarG' && gq.kind !== 'kcal' ? race ?? undefined : undefined,
+    lights: wa.flatMap((l, i) => [l, wb[i] ?? 0]).slice(0, 8), race: gq && gq.kind !== 'sugar' && gq.kind !== 'bedtime' && gq.kind !== 'alcohol' && gq.kind !== 'sugarG' && gq.kind !== 'kcal' && gq.kind !== 'nutrient' ? race ?? undefined : undefined,
     heart: (() => { const ha = a.systems.find((s) => s.key === 'heart')?.levels, hb = b.systems.find((s) => s.key === 'heart')?.levels; return ha && hb ? Uint8Array.from(ha, (v, i) => Math.max(v, hb[i] ?? 0)) : undefined; })() };
   // the peak gets a moment of its own (its impact lands when both bodies are there)
   // round 12 (critic P0-2: both sides said "peaks now" at +1:30, the singles peak at +0:43 / +0:48): each side's own
@@ -698,7 +700,7 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
     if (sa[0] && sb[0]) { const card = servingsCard(servingAmount(a), servingAmount(b)); sa[0].lines = [card, ...sa[0].lines]; sb[0].lines = [card, ...sb[0].lines]; }
     // round 17 (critic P2-OJ: "Cola." next to "29 g of sugar: about 7 teaspoons." before the answer): the guessed number
     // is said by neither side before the answer
-    const hide = gq?.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : gq?.kind === 'kcal' ? /\d+ kcal/ : gq?.kind === 'alcohol' ? /\d+ g of alcohol/ : null;
+    const hide = gq?.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : gq?.kind === 'kcal' ? /\d+ kcal/ : gq?.kind === 'alcohol' ? /\d+ g of alcohol/ : gq?.kind === 'nutrient' ? new RegExp(`\\d+(?:\\.\\d+)? g (?:of )?${/protein/.test(gq.question) ? 'protein' : /fiber/.test(gq.question) ? 'fiber' : 'fat'}\\b`) : null;
     const revealMin = fx.peakMin ?? hit ?? 0;
     if (hide) for (const side of [sa, sb]) side.forEach((c, i) => { if (mins0[i] < revealMin) { const ls = c.lines.filter((l) => !hide.test(l)); c.lines = ls.length ? ls : ['']; } });
     // (phase P2: a moment the hiding left with no words on either side says where each one is, as above; never a page
@@ -851,7 +853,9 @@ export function spineFor(x: Analysis, hook: Hook, name: string, p: Profile, cut:
   const story = storyOf(x, x.parts, p), b = x.built;
   // (phase P2b: times of day on a 12-hour clock, US English; and when it was had, for a question about bedtime, M3)
   const bed = clock12(p.bedtimeMin);
-  const base: SpineIn = { story, hook, name, cut, seed: seedOf(name), endLines: [], built: b as SpineIn['built'], chapters, alcohol: (b.alcoholG ?? 0) > 1, caffeineMg: b.caffeine.doseMg, bed, at: clock12(p.drinkAtMin), bodyWaterL: x.bodyWaterL };
+  // (phase P4: the item's twist, fresh model runs of its own parts and this body; a Short has no room for it)
+  const twist = cut === 'short' ? null : videoTwistOf(x.parts, p, b.pace?.overMin ?? 0, x, cut, seedOf(name));
+  const base: SpineIn = { story, hook, name, cut, seed: seedOf(name), endLines: [], built: b as SpineIn['built'], chapters, alcohol: (b.alcoholG ?? 0) > 1, caffeineMg: b.caffeine.doseMg, bed, at: clock12(p.drinkAtMin), bodyWaterL: x.bodyWaterL, twist };
   const g = guessOf(base);
   const end = endCardOf(b, x.glucose !== undefined, chapters, p.glucoseUnit, g.hook);
   const sp = spineOf({ ...base, endLines: [end.after24.big, end.after24.small, end.hero?.big ?? '', end.hero?.small ?? ''] });
@@ -892,15 +896,23 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
   // "comes where there is room", and a long video has room: it is kept there; a Short or a Reel says the caffeine at
   // the alcohol peak and the alcohol-gone moment)
   const cafKeep = alc && cut === 'long' && (built?.caffeine.doseMg ?? 0) >= CAF_WITH_ALCOHOL_MG;
-  const stops1 = cafKeep ? stops.map((s) => (s.min > 0 && /caffeine/i.test(s.title) ? { ...s, keep: true } : s)) : stops;
+  let stops1 = cafKeep ? stops.map((s) => (s.min > 0 && /caffeine/i.test(s.title) ? { ...s, keep: true } : s)) : stops;
   // (phase P2b, critique M11: a v5 Short reads its cards at the readable floor, 0.3 s a word + 0.5 s and its hand-over:
   // its 30 s go to the answer at its moment; with alcohol its hook's question and the legal block keep the relaxed time)
   if (spine && (cut === 'long' || (cut === 'short' && !alc))) fx1.brisk = true;
+  // (phase P4: the twist stands in for a weak moment the cut keeps without it, video-segments twistSpot, so it costs no
+  // other moment its place; with none to stand in for, it is a moment of its own and the planner makes room)
+  const tw0 = spine?.twist ? stops1.find((s) => s.kind === 'twist') : undefined;
+  if (tw0) {
+    const p0 = planVideo(stops1.filter((s) => s !== tw0), cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);
+    const at = twistSpot(stops1, p0.stops, tw0, fx.seed ?? 0, spine?.answer?.min);
+    if (at >= 0) { const m = stops1[at].min; stops1 = stops1.filter((s) => s !== tw0).map((s) => (s === stops1[at] ? { ...tw0, min: m } : s)); }
+  }
   let plan = planVideo(stops1, cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);
   // (phase P2b, M1/M11: a Short that left out its reveal, the answer at its moment, for its 30 s: its cards are read at the
   // readable floor, briskSeconds, so the answer fits)
   // (and so does one that left out what it means for you, M7, or its one action)
-  const spineLost = (p: Plan) => stops1.filter((s) => (s.kind === 'reveal' || s.kind === 'forYou' || s.kind === 'action') && !p.stops.includes(s.min)).length;
+  const spineLost = (p: Plan) => stops1.filter((s) => (s.kind === 'reveal' || s.kind === 'forYou' || s.kind === 'action' || s.kind === 'twist') && !p.stops.includes(s.min)).length;
   if (spine && cut === 'short' && spineLost(plan)) {
     const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, brisk: true, perceive } : { ...fx1, brisk: true });
     if (spineLost(alt) < spineLost(plan)) { fx1.brisk = true; plan = alt; }
@@ -928,7 +940,7 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
   // made none, the glide into the first moment after the peak becomes one, if the cut still fits)
   const bac0 = (built as { bac?: ArrayLike<number> } | undefined)?.bac;
   // (phase P2b: another layout is taken only when it keeps the reveal, the answer at its moment, if this one has it)
-  const revealMins = stops1.filter((s) => s.kind === 'reveal' || s.kind === 'forYou' || s.kind === 'action').map((s) => s.min), keepsReveal = (alt: Plan) => revealMins.every((m) => !plan.stops.includes(m) || alt.stops.includes(m));
+  const revealMins = stops1.filter((s) => s.kind === 'reveal' || s.kind === 'forYou' || s.kind === 'action' || s.kind === 'twist').map((s) => s.min), keepsReveal = (alt: Plan) => revealMins.every((m) => !plan.stops.includes(m) || alt.stops.includes(m));
   if (spine && built && alc && !fx.kcalHook && bacTrendAt(bac0, 0) !== null && !plan.frames.some((f) => f.lull)) {
     const pk = fx1.peakMin ?? 0, ms = [...plan.stops.filter((x) => x > pk && x < 1440), ...plan.stops.filter((x) => x > 0 && x <= pk)];
     for (const m of ms.slice(0, 4)) { const alt = planVideo(stops1, cut, uFromMinutes, minutesFromU, { ...(perceive ? { ...fx1, perceive } : fx1), lullsAt: [m] }); if (keepsReveal(alt) && alt.frames.some((f) => f.lull) && alt.seconds <= LENGTH[cut].max + 1e-6 && alt.seconds >= (plan.minS ?? LENGTH[cut].min) - 0.05) { plan = alt; break; } }

@@ -53,7 +53,8 @@ export interface Timeline { v: 1; kind: 'single' | 'compare'; cut: string; secon
    *  story offers (`guess`: its question has 3 options; `cheat`: how many cheat-sheet lines it has; `alcohol`) */
   nums?: TeleNum[]; story?: { guess: boolean; cheat: number; alcohol: boolean;
     /** phase P2b (M1): the guess's answer: its minute on the story's clock and the option as shown ("33 mg") */ answer?: TeleAnswer;
-    /** phase P2b (M11): the cheat-sheet lines and the axes the end frame shows (what fits its reading time) */ endCheat?: number; endAxes?: number } }
+    /** phase P2b (M11): the cheat-sheet lines and the axes the end frame shows (what fits its reading time) */ endCheat?: number; endAxes?: number;
+    /** phase P4: the spine has a twist moment (a what-if ghost line or the 3-bodies strip), so it must be on screen */ twist?: boolean } }
 export interface TeleAnswer { key: string; min: number; option: string; letter: string; value: number; unit: string }
 export interface TeleMeta { kind: 'single' | 'compare'; cut: string; seconds: number; fps: number; hook: string; name: string; nums?: TeleNum[]; story?: Timeline['story'] }
 
@@ -150,7 +151,7 @@ export function checkTimeline(tl: Timeline): TeleIssue[] {
   const ov = fs.filter((f) => f.ov?.length);
   if (ov.length) out.push({ check: 'text overlap', text: `${ov.length} frames, first at ${fmt(ov[0].t)} s: ${ov[0].ov![0]}` });
   // 4) blood alcohol: both limits and the warning with every number
-  const bad = fs.filter((f) => f.bac && !(/0\.08\s*%/.test(f.bac) && /0\.05\s*%/.test(f.bac) && /Never safe to\s+drive/.test(f.bac)));
+  const bad = fs.filter((f) => f.bac && !(/0\.08\s*%/.test(f.bac) && /0\.05\s*%/.test(f.bac) && /Never drive after\s+drinking/.test(f.bac)));
   if (bad.length) out.push({ check: 'BAC limits', text: `${bad.length} frames, first at ${fmt(bad[0].t)} s: "${bad[0].bac!.slice(0, 160)}"` });
   // 5) the clock moves within the first seconds of the story (no long frozen opening)
   const clocked = fs.filter((f) => f.phase === 'main' && f.clock);
@@ -531,6 +532,8 @@ export function honestFacts(tl: Timeline): { facts: number; per10: number; secon
       if (b.r === 'reveal') { id = 'reveal'; kind = 'reveal'; }
       else if (b.v?.startsWith('pin:')) { id = b.v; kind = 'pin'; }
       else if (b.r === 'bacRow' || b.r === 'bacFull') { id = 'gauge:bac'; kind = 'gauge'; }
+      // (phase P4: the twist, a what-if ghost line or the 3-bodies strip, is one visual of its own, the first time it is seen)
+      else if (b.v === 'twist') { id = 'gauge:twist'; kind = 'gauge'; }
       else if (b.v === 'panel' || b.v?.startsWith('gauge:')) {
         // (one gauge is one visual: what it measures, from all its words, "# mg caffeine still in your body" all day long)
         const vv = b.v === 'panel' ? 'panel' : b.v.replace(/^(gauge:[a-z]+).*$/, '$1');
@@ -676,6 +679,7 @@ export function checkTimeline5(tl: Timeline): TeleIssue[] {
   if (!cmp && wantGuess && ans) out.push(...revealIssues(tl, ans, d));
   else if ((cmp || wantGuess) && !(d.revealT >= d.endStartT - S.REVEAL_WINDOW_S - 1e-6 && d.revealT < d.endStartT)) out.push({ check: 'reveal', text: d.revealT === Infinity ? 'no reveal on screen' : `the reveal at ${fmt(d.revealT)} s, the end frame at ${fmt(d.endStartT)} s (within the last ${S.REVEAL_WINDOW_S} s before it)` });
   out.push(...checkTimelineP2b(tl));
+  out.push(...checkTimelineP4(tl));
   if (d.endS < S.END_MIN_S - 1e-6) out.push({ check: 'end frame', text: `fully on screen ${d.endS.toFixed(2)} s (at least ${S.END_MIN_S} s)` });
   // (phase P2b, M11: every axis the end frame chose, at least END_AXES_MIN of the five: no more items than can be read)
   // (a comparison's end frame, cmpEndOf: the axes on which the two differ that fit, every one it chose)
@@ -784,7 +788,7 @@ export function checkTimelineP2b(tl: Timeline): TeleIssue[] {
   const driveTexts = new Set<string>(), driveCards = new Set<string>();
   for (const f of fs) {
     for (const c of (f.card ?? '').split(' || ').map(cardBody)) if (DRIVE_ANY.test(c)) { driveCards.add(c.trim()); if (c.trim() !== DRIVE_WARN) driveTexts.add(c.trim()); }
-    // (a card's line of it, wrapped, is the same line: "Never safe to drive" / "after drinking.")
+    // (a card's line of it, wrapped, is the same line: "Never drive" / "after drinking.")
     for (const b of f.texts ?? []) if ((b.a ?? 1) >= 0.5 && DRIVE_ANY.test(b.text) && !DRIVE_WARN.includes(b.text.trim())) driveTexts.add(b.text.trim());
     if (f.said && DRIVE_ANY.test(f.said.text) && !DRIVE_WARN.startsWith(f.said.text.trim()) && f.said.text.trim() !== DRIVE_WARN) driveTexts.add(`said: ${f.said.text}`); // (the warning said aloud is the warning)
   }
@@ -805,6 +809,30 @@ export function checkTimelineP2b(tl: Timeline): TeleIssue[] {
     // (the end frame's own words: the headline and the brand above it were read all along)
     const ew = [...new Set(endF.flatMap((f) => f.texts!.filter((b) => !b.deco && (b.a ?? 1) >= 0.5 && (b.v === 'end' || b.v === 'reveal' || !!b.v?.startsWith('cheat:') || !endF.some((g) => g.texts!.some((x) => x.v === 'end')))).map((b) => b.text.trim())))].reduce((x, s) => x + wordsIn(s), 0);
     if (best + 1e-6 < READ_FLOOR(ew)) out.push({ check: 'end frame', text: `${ew} words fully on screen ${best.toFixed(2)} s (at least ${READ_FLOOR(ew).toFixed(1)} s: 0.3 s a word + 0.5 s)` });
+  }
+  return out;
+}
+
+// ---- Phase P4 (roadmap 2026-11-24, "Video twists, comparisons without ties, several bodies") ----
+/** The kicker of a twist's card (video-segments TWIST_TITLE, upper case as the card is drawn). */
+export const TWIST_CARD = /^(?:WHAT IF|THREE BODIES) \| /;
+/** The share of its card's time the twist's visual (the ghost line's delta or the bodies' peaks) is on screen with it. */
+export const TWIST_DRAWN_MIN = 0.8;
+/** P4: a spine with a twist shows it: its card, its visual while the card is on screen, and the 3-bodies strip always
+ *  with its small print ("Estimate", the approved never-drive line, both limits) and neutral labels (kg and sex only). */
+export function checkTimelineP4(tl: Timeline): TeleIssue[] {
+  const out: TeleIssue[] = [], fs = tl.frames.filter((f) => f.phase === 'main');
+  const tw = fs.filter((f) => TWIST_CARD.test(f.card ?? ''));
+  if (tl.story?.twist && !tw.length) out.push({ check: 'twist', text: 'the spine has a twist, none on screen' });
+  if (!tw.length) return out;
+  const drawn = tw.filter((f) => (f.vis ?? []).includes('twist')).length / tw.length;
+  if (drawn < TWIST_DRAWN_MIN - 1e-9) out.push({ check: 'twist', text: `its visual on screen ${Math.round(100 * drawn)} % of its card's time (at least ${Math.round(100 * TWIST_DRAWN_MIN)} %)` });
+  for (const f of tw.filter((x) => /^THREE BODIES/.test(x.card ?? '') && x.texts && (x.vis ?? []).includes('twist'))) {
+    const ws = f.texts!.filter((b) => b.v === 'twist' && (b.a ?? 1) >= 0.5).map((b) => b.text.trim());
+    const all = ws.join(' ');
+    if (!/\bEstimate\b/.test(all) || !ws.includes(DRIVE_WARN) || !/0\.08\s*%/.test(all) || !/0\.05\s*%/.test(all)) { out.push({ check: 'twist', text: `the 3-bodies strip at ${fmt(f.t)} s without its small print: "${all.slice(0, 160)}"` }); break; }
+    const labels = ws.filter((x) => /\bkg\b/.test(x));
+    if (labels.length !== 3 || labels.some((x) => !/^\d+ kg [FM]$/.test(x))) { out.push({ check: 'twist', text: `body labels not neutral (kg and sex only): ${labels.join(' / ')}` }); break; }
   }
   return out;
 }

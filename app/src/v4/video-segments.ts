@@ -12,6 +12,7 @@
 // ones, adds its own moments (kind 'number', 'forYou', 'action') as stops, and the planner lays them out with every
 // 4a-4l rule; the non-text visuals (question, guess, reveal, end frame) are timed by SEG_TIME.
 import type { AxisKey, FoodStory, Level, StoryNumber, Surprise } from './story/types';
+import type { VideoCurve, VideoTwist } from './story/twists';
 import { AXIS_KEYS } from './story/types';
 import { RUBRIC } from './story/axes';
 import { guessOptions, limitsOf, MIN_VALUE, numbersSeed, TRIVIAL } from './story/surprise';
@@ -24,18 +25,20 @@ import { OUTRO_S, SAFETY, type Cut, type StopIn } from './video-plan';
 import { holdsAnswer, hookNamesFood, numbersShown, SPINE, teleNumsOf, type TeleNum } from './video-telemetry';
 import { DRIVE_WARN, inText, urinePeak, type BuiltLike } from './video-body';
 import { nearSame } from './video-names';
+import { beatOrgans } from './video-cam';
 import { bareName, speakS } from './video-narration';
 import { minutesFromU, uFromMinutes } from '../time';
 
 /** The kinds of segment (roadmap P2). Card-like kinds (ladder, number, forYou, action) are read: the planner times
  *  them by the reading rule; the others are visuals, timed by SEG_TIME. */
-export type SegKind = 'question' | 'guess' | 'ladder' | 'number' | 'forYou' | 'action' | 'reveal' | 'score' | 'cheat' | 'sources';
+export type SegKind = 'question' | 'guess' | 'ladder' | 'number' | 'forYou' | 'action' | 'reveal' | 'score' | 'cheat' | 'sources' | 'twist';
 /** Seconds each kind is on screen (minS..maxS). The question is on screen from frame 0 and fully by QUESTION_BY_S; the
  *  options come at GUESS_FROM_S and are held in a corner until the reveal; the reveal starts REVEAL_S before the end
  *  frame (so it lands inside its last SPINE.REVEAL_WINDOW_S); the end frame is the plan's outro (OUTRO_S >= 2.5 s). */
 export const SEG_TIME: Record<SegKind, { minS: number; maxS: number }> = {
   question: { minS: 1.0, maxS: 3.0 }, guess: { minS: 1.6, maxS: 2.4 }, ladder: { minS: 2.4, maxS: 5 }, number: { minS: 2.6, maxS: 5 },
   forYou: { minS: 2.4, maxS: 5 }, action: { minS: 2.8, maxS: 5.5 }, reveal: { minS: 2.0, maxS: 2.8 }, score: { minS: 2.5, maxS: 4 }, cheat: { minS: 2.5, maxS: 4 }, sources: { minS: 2.5, maxS: 4 },
+  twist: { minS: 2.8, maxS: 5.5 }, // (phase P4: the what-if ghost line or the 3-bodies strip, read as a card)
 };
 /** The guess options appear here (after the cold open and the rewind), as three chips; at GUESS_CORNER_S they move
  *  to the top corner, where they stay until the reveal. */
@@ -44,7 +47,7 @@ export const GUESS_FROM_S = 0.95, GUESS_CORNER_S = 3.0;
 export const REVEAL_S = SEG_TIME.reveal.maxS;
 
 /** A line the spine put on a card: its kind and the item-specific numbers it says (story keys, or 'act:…'/'live:…'). */
-export interface SpineLine { kind: 'ladder' | 'number' | 'forYou' | 'action' | 'reveal'; keys: string[]; grade?: Level; /** number: the big figure and its anchor */ big?: string; anchor?: string;
+export interface SpineLine { kind: 'ladder' | 'number' | 'forYou' | 'action' | 'reveal' | 'twist'; keys: string[]; grade?: Level; /** number: the big figure and its anchor */ big?: string; anchor?: string;
   /** what it means, said by the voice after the card (the story's ladder for that number: no number of its own) */ soWhat?: string;
   /** a card the spine wrote (a generic card numbered, the number, for you, the action), not one of the model's story */ own?: true }
 export interface SpineGuess { key: string; question: string; options: [string, string, string]; answer: 0 | 1 | 2; letter: 'A' | 'B' | 'C'; claim: string; grade: Level }
@@ -96,18 +99,28 @@ export function endFrameOf(end: SpineEnd, title: string, alcohol: boolean, cut: 
  *  word each, AXIS_SHORT: the same axis word for both sides is no news); the drive warning with alcohol; the guess's
  *  answer when it fits; the sources. Never a number on it without its own context (the BAC row, a "normal" next to "Big
  *  rise", critique M10): the numbers were the story's. */
-export interface CmpEndLine { kind: 'verdict' | 'axis' | 'warn' | 'answer' | 'action' | 'sources'; text: string; label?: string; words?: [string, string]; tiers?: [AxisTier, AxisTier] }
+export interface CmpEndLine { kind: 'verdict' | 'axis' | 'warn' | 'answer' | 'action' | 'sources'; text: string; label?: string; words?: [string, string]; tiers?: [AxisTier, AxisTier];
+  /** phase P4 (roadmap "Versus v2"): the side that comes out ahead on this axis (CMP_AXIS_WIN), none on an axis with no direction */ win?: 0 | 1 }
+/** Phase P4: which way an axis is won: the lower tier (lighter, steadier, gentler on sleep) or the higher (more filling for
+ *  its kcal). Nutrients has no direction (high in protein and high in sodium are both "high"): no winner there. */
+export const CMP_AXIS_WIN: Record<string, 'lower' | 'higher'> = { Energy: 'lower', 'Sugar curve': 'lower', Sleep: 'lower', Fullness: 'higher' };
+/** Phase P4: the winner's edge on an axis, in words. */
+export const CMP_AXIS_EDGE: Record<string, string> = { Energy: 'Lighter', 'Sugar curve': 'Steadier sugar curve', Sleep: 'Gentler on sleep', Fullness: 'More filling', Nutrients: 'Nutrients' };
+/** Phase P4: the end frame's "same" framing when the two differ on no axis that has a winner ("Alike on energy and sleep."). */
+export const CMP_SAME_PREFIX = 'Alike on';
 type AxisTier = 0 | 1 | 2 | 3 | null;
 export const CMP_END_MAX_S: Record<Cut, number> = { long: 10, medium: 9, short: 6 };
 /** A comparison's end frame comes in over the 24 h beat and hands over to the loop: it is fully on screen its length
  *  less this. */
 export const CMP_END_FADE_S = 1.35;
-export function cmpEndOf(axes: [{ label: string; word: string; tier: AxisTier }[], { label: string; word: string; tier: AxisTier }[]], names: [string, string], alcohol: boolean, answer: string | undefined, sources: string, cut: Cut, minS: number, action?: string, verdict?: string): { lines: CmpEndLine[]; seconds: number } {
+export function cmpEndOf(axes: [{ label: string; word: string; tier: AxisTier }[], { label: string; word: string; tier: AxisTier }[]], names: [string, string], alcohol: boolean, answer: string | undefined, sources: string, cut: Cut, minS: number, action?: string, verdict?: string, wins?: readonly (0 | 1 | null)[]): { lines: CmpEndLine[]; seconds: number } {
   const w = (l: CmpEndLine) => (l.kind === 'axis' ? 2 * endWords(l.label ?? '') + endWords(l.words![0]) + endWords(l.words![1]) : endWords(l.text));
   const need = (ls: CmpEndLine[]) => READ_FLOOR_S(ls.reduce((a, l) => a + w(l), 0) + (ls.some((l) => l.kind === 'axis') ? endWords(names[0]) + endWords(names[1]) : 0)) + CMP_END_FADE_S;
-  const rows = axes[0].map((x, i) => ({ x, y: axes[1][i] })).filter((r) => r.y && (AXIS_SHORT[r.x.word] ?? r.x.word) !== (AXIS_SHORT[r.y.word] ?? r.y.word))
+  const rows = axes[0].map((x, i) => ({ x, y: axes[1][i], i })).filter((r) => r.y && (AXIS_SHORT[r.x.word] ?? r.x.word) !== (AXIS_SHORT[r.y.word] ?? r.y.word))
     .sort((p, q) => Math.abs((q.x.tier ?? -1) - (q.y.tier ?? -1)) - Math.abs((p.x.tier ?? -1) - (p.y.tier ?? -1)))
-    .map((r): CmpEndLine => ({ kind: 'axis', text: '', label: r.x.label, words: [AXIS_SHORT[r.x.word] ?? r.x.word, AXIS_SHORT[r.y.word] ?? r.y.word], tiers: [r.x.tier, r.y.tier] }));
+    // (phase P4: the winner per axis is the site's own, story/versus axisWinner, when the caller passes it; else by the tiers)
+    .map((r): CmpEndLine => { const d = CMP_AXIS_WIN[r.x.label], tx = r.x.tier, ty = r.y.tier, win = wins ? wins[r.i] ?? undefined : d && tx !== null && ty !== null && tx !== ty ? ((d === 'lower') === (tx < ty) ? 0 : 1) : undefined;
+      return { kind: 'axis', text: '', label: r.x.label, words: [AXIS_SHORT[r.x.word] ?? r.x.word, AXIS_SHORT[r.y.word] ?? r.y.word], tiers: [r.x.tier, r.y.tier], ...(win !== undefined ? { win: win as 0 | 1 } : {}) }; });
   // (always: the verdict, its one action, the warning with alcohol, the sources; then the most different axis, the guess's answer and
   // two more axes, each while it can still be read in CMP_END_MAX_S)
   // (a Short's 30 s: its guess's short answer is the payoff on the end frame, the verdict only when it still fits)
@@ -123,6 +136,15 @@ export function cmpEndOf(axes: [{ label: string; word: string; tier: AxisTier }[
   const opt: CmpEndLine[] = [...(alcohol && cut === 'short' ? [{ kind: 'warn', text: DRIVE_WARN } as CmpEndLine] : []), ...rest.slice(0, 1), ...(answer ? [{ kind: 'answer', text: answer } as CmpEndLine] : []), ...(cut === 'short' && verdict ? [{ kind: 'verdict', text: verdict } as CmpEndLine] : []), ...rest.slice(1, 3)];
   let lines = must;
   for (const o of opt) { const next = [...lines, o]; if (need(next) <= CMP_END_MAX_S[cut] + 1e-9) lines = next; }
+  // (phase P4, "Versus v2": the end frame always shows an axis with its winner, the most different one, even past its
+  // time; or, when the two differ on no axis with a winner, it says on which they are alike)
+  if (!lines.some((l) => l.kind === 'axis' && l.win !== undefined)) {
+    const winRow = rows.find((r) => r.win !== undefined);
+    const alike = Object.keys(CMP_AXIS_WIN).filter((k) => !rows.some((r) => r.label === k)).map((k) => k.toLowerCase());
+    // (as one short line, "✓ Steadier sugar curve: Orange juice.": an axis row with both names would cost a Short its story)
+    if (winRow) lines = [...lines, { kind: 'verdict', text: `✓ ${CMP_AXIS_EDGE[winRow.label!]}: ${names[winRow.win!]}.`, label: winRow.label, win: winRow.win }];
+    else if (alike.length) lines = [...lines, { kind: 'verdict', text: `${CMP_SAME_PREFIX} ${alike.length > 1 ? `${alike.slice(0, -1).join(', ')} and ${alike[alike.length - 1]}` : alike[0]}.` }];
+  }
   const order: CmpEndLine['kind'][] = ['axis', 'answer', 'verdict', 'warn', 'action', 'sources'];
   lines = [...lines].sort((p, q) => order.indexOf(p.kind) - order.indexOf(q.kind));
   return { lines, seconds: Math.max(minS, Math.round(need(lines) * 10) / 10) };
@@ -153,6 +175,31 @@ export interface Spine {
   /** phase P2b (M1): the answer's moment (spineStops): its minute on the story's clock, the option as shown ("33 mg") and
    *  its value and unit, for the reveal and for the timeline's "no spoiler" check */
   answer?: { key: string; min: number; option: string; letter: string; value: number; unit: string };
+  /** phase P4: the twist moment (story/twists videoTwistOf, spineStops): its card, and what the panel shows while that card
+   *  is on screen: the old run grey and the new one in colour (ghost), or the same drink in three bodies (bodies) */
+  twist?: SpineTwist;
+}
+/** Phase P4: the twist as the video draws it: both runs on the video's day axis (64 samples, as the panel's curve). */
+export interface SpineTwist { kind: 'ghost' | 'bodies'; key: string; line: string; title: string; curve: VideoCurve; fromText: string; toText: string;
+  /** the model delta in words, on the chart ("the peak about 40% lower") */ plate: string; note: string; grade: Level;
+  base: number[]; alt: number[]; bodies?: { label: string; text: string; peak: number; kg: number; sex: string }[] }
+/** Phase P4: the kicker over the twist's card. */
+export const TWIST_TITLE: Record<SpineTwist['kind'], string> = { ghost: 'What if', bodies: 'Three bodies' };
+/** Phase P4: the moment a twist takes the place of (its index in `stops`), or -1: a cut is full, so the twist stands in
+ *  for the story's least telling moment among those the cut keeps without it (`kept`, the plan's minutes), around 70 % of
+ *  them (where exactly, by the food's own seed: two foods of a class are not filmed alike): one with no safety card, no
+ *  turn of the story, nothing it must show, no organ's own name for a title ("Kidneys": the camera's own moments stay), on the same side
+ *  of the answer's moment as the twist, and first one that takes at least as long to read. */
+export function twistSpot(stops: readonly StopIn[], kept: readonly number[], tw: StopIn, seed: number, answerMin?: number): number {
+  const turn = /peak|dip|drop|crash|sleep|bed|gone|highest|lowest/i, aim = 0.55 + 0.3 * (((seed >>> 5) % 1000) / 1000);
+  const ms = kept.filter((m) => m > 0 && m < 1440).sort((p, q) => p - q);
+  const side = (m: number) => (answerMin === undefined ? 0 : m < answerMin ? -1 : 1);
+  const digits = (l: string) => (l.match(/\d+(?:[.,]\d+)?/g) ?? []).length;
+  const c = stops.map((st, i) => ({ st, i, k: ms.indexOf(st.min) / Math.max(1, ms.length - 1) }))
+    .filter(({ st, k }) => st !== tw && !st.kind && !st.keep && !st.must && ms.includes(st.min) && stops.filter((x) => x.min === st.min).length === 1 && k >= 0.45 && k <= 0.9
+      && side(st.min) === side(tw.min) && !(st.lines ?? []).some((l) => SAFETY.test(l) || turn.test(l)) && !turn.test(st.title) && !(beatOrgans(st.title, null).named && st.title.trim().split(/\s+/).length <= 2))
+    .sort((p, q) => Number((p.st.lines ?? []).join(' ').length < tw.text.length) - Number((q.st.lines ?? []).join(' ').length < tw.text.length) || digits(p.st.lines?.[0] ?? '') - digits(q.st.lines?.[0] ?? '') || Math.abs(p.k - aim) - Math.abs(q.k - aim));
+  return c.length ? c[0].i : -1;
 }
 /** The curves the panel draws (video-body mainGauge): blood alcohol, blood sugar, caffeine, blood fat, or the gut. */
 export type PinCurve = 'bac' | 'glucose' | 'caffeine' | 'tg' | 'gut';
@@ -271,6 +318,7 @@ export interface SpineIn {
   alcohol: boolean; caffeineMg: number; /** bedtime on the clock, "11 PM" */ bed: string;
   /** phase P2b (M3): when it was had, on the clock ("4:20 PM"): a question about bedtime says it */ at?: string;
   /** the body's water (L, the profile's: analyze bodyWaterL), for what a drink's water means for you */ bodyWaterL?: number;
+  /** phase P4: the item's twist (story/twists videoTwistOf, fresh model runs), said in a medium or long cut */ twist?: VideoTwist | null;
 }
 const N_ = (s: FoodStory, k: string): StoryNumber | undefined => s.numbers[k];
 
@@ -1092,6 +1140,23 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
     const rvAt = c.cut === 'short' && c.alcohol && c.caffeineMg >= 1 ? res.findIndex((x) => x.kind === 'reveal') : -1;
     if (rvAt >= 0) res[rvAt] = { ...res[rvAt], lines: [...(res[rvAt].lines ?? []), ac.line], must: 2 };
     else res.push({ min: at(Math.min(1390, m + Math.max(5, (1440 - m) * 0.25))), title: ACTION_TITLE, text: ac.line, lines: [ac.line], keep: true, must: 1, kind: 'action' });
+  }
+  // (phase P4, roadmap "Video twists": the twist at about 70 % of the story, a moment of its own kept in every medium and
+  // long cut: one lever changed, both runs fresh model runs, or the same drink in three bodies; never before the answer
+  // when any of its words would say it, then just after the reveal)
+  const tw = c.cut !== 'short' ? c.twist : null;
+  if (tw && okCard(tw.line) && !lines[tw.line] && !heads.some((h) => nearSame(tw.line, h))) {
+    const texts = [tw.line, tw.delta.text, ...(tw.bodies ?? []).map((r) => r.text)];
+    const spoils = !!(g && ans) && texts.some((l) => spoilsAnswer(l, ans!, g!.key));
+    // (at about 70 % of the story's moments as they stand now, the spine's own among them; a minute after that moment)
+    const ms = res.map((x) => x.min).filter((m) => m > 0 && m < 1440).sort((p, q) => p - q), m7 = ms.length ? ms[Math.min(ms.length - 1, Math.floor(0.7 * ms.length))] : 60, nx7 = ms.find((x) => x > m7) ?? Math.min(1439, m7 + 60);
+    const min = spoils ? at(Math.min(1439, ans!.min + 6)) : atS(Math.min(1439, m7 + Math.max(0.5, Math.min(20, (nx7 - m7) / 3))));
+    lines[tw.line] = { kind: 'twist', keys: [], grade: tw.grade, own: true };
+    // (added as a moment of its own; video-story singlePlan then puts it in the place of a weak moment the cut keeps, twistSpot)
+    res.push({ min, title: TWIST_TITLE[tw.kind], text: tw.line, lines: [tw.line], keep: true, must: 1, kind: 'twist' });
+    const day = (y: readonly number[]) => (y.length ? Array.from({ length: 64 }, (_, i) => y[Math.max(0, Math.min(y.length - 1, Math.round(minutesFromU(i / 63) / 5)))]) : []);
+    sp.twist = { kind: tw.kind, key: tw.delta.key, line: tw.line, title: tw.title, curve: tw.curve, fromText: tw.fromText, toText: tw.toText, plate: tw.delta.text, note: tw.note, grade: tw.grade,
+      base: day(tw.base), alt: day(tw.alt), ...(tw.bodies ? { bodies: tw.bodies.map((r) => ({ label: r.label, text: r.text, peak: r.peak, kg: r.kg, sex: r.sex })) } : {}) };
   }
   // (phase P2b, critique M11: the honest count of what a viewer learns is the measure now, not every gauge reading; a
   // longer cut fills its time with more of the food's own telling numbers and the cheat sheet the end frame no longer

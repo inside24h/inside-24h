@@ -1,5 +1,5 @@
 // Phase 4g (critique of the 4f samples): in beer vs red wine the BAC chip's pin line ran from inside the chip over its
-// own words ("for a 70 kg man", "Never safe to drive…") to the brain, which sat under the chip. Every alcohol item and
+// own words ("for a 70 kg man", "Never drive after drinking…") to the brain, which sat under the chip. Every alcohol item and
 // every comparison with alcohol × cut, with the organ put all over the body (a grid, so also under the chips and the
 // cards): every pin drawn has its line, its dot and its ring clear of every word of its frame and of the other gauges,
 // and never runs through its own gauge.

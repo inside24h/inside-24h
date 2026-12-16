@@ -23,7 +23,7 @@ describe('phase 4h: what the video draws passes the render checks', () => {
   it('the checks catch what the critic saw (a timeline made by hand)', () => {
     const fr = (t: number, o: Partial<TeleFrame> = {}): TeleFrame => ({ t, phase: 'main', beat: 'hold', rs: [], end: 0, ...o });
     const fs: TeleFrame[] = [];
-    for (let i = 0; i < 30 * 26; i++) fs.push(fr(i / 30, { clock: i < 30 * 10 ? '+0:00' : '+1:00', rs: i < 30 * 14 ? ['upper'] : [], ...(i === 400 ? { bac: 'BAC 0.006–0.014 % In your blood for a 70 kg man Never safe to drive after drinking.' } : {}) }));
+    for (let i = 0; i < 30 * 26; i++) fs.push(fr(i / 30, { clock: i < 30 * 10 ? '+0:00' : '+1:00', rs: i < 30 * 14 ? ['upper'] : [], ...(i === 400 ? { bac: 'BAC 0.006–0.014 % In your blood for a 70 kg man Never drive after drinking.' } : {}) }));
     for (let i = 0; i < 30 * 3.3; i++) fs.push(fr(26 + i / 30, { phase: 'outro', beat: 'end', end: i >= 13 && i < 13 + 30 * 2.25 ? 1 : 0.5 }));
     const tl: Timeline = { v: 1, kind: 'single', cut: 'short', seconds: 29.3, fps: 30, hook: 'Where does all that alcohol go?\nRakija.', name: 'Rakija', frames: fs };
     const got = checkTimeline(tl).map((i) => i.check);
@@ -74,6 +74,8 @@ describe('phase 4h: what the video draws passes the render checks', () => {
       const p = auditSingle(it.x, cut, 'A', AUDIT_PROFILE, it.vname).plan;
       if (p.notVideoWorthy) { flagged++; continue; }
       if (p.cut !== cut) continue; // (made as the shorter cut, which is filmed when that cut is asked for)
+      // (phase P4: every medium and long video has its twist moment, a what-if ghost line or the 3 bodies; checkTimelineP4 sees it on screen)
+      if (cut !== 'short' && !p.spine?.twist) bad.push(`${it.id} ${cut}: no twist moment`);
       n++; const tl = filmSingleTimeline(it, cut), f = density5(tl).factsPer10; per10.push(f); if (cut === 'long') perLong.push(f); bad.push(...show(tl));
     }
     console.log(`[timeline singles] ${flagged} item × cut not video-worthy (no video made)`);

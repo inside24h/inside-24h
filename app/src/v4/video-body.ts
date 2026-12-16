@@ -114,12 +114,12 @@ export interface Gauge {
   curve?: number[]; u?: number;
   color?: string;
   /** Phase 4b (critique 2026-11-13, B1): a warning drawn on the SAME card, in every frame the card is drawn (a BAC
-   *  number is never shown without "Never safe to drive after drinking.") */
+   *  number is never shown without "Never drive after drinking.") */
   warn?: string;
 }
 /** Phase 4b (critique 2026-11-13, B1: "BAC 0.012–0.031 % · US limit 0.08 %" read as "far under the limit, safe"):
  *  every card, chip or end card that shows a blood alcohol number or a driving limit carries this line. */
-export const DRIVE_WARN = 'Never safe to drive after drinking.';
+export const DRIVE_WARN = 'Never drive after drinking.';
 /** B1: a text shows a blood alcohol number or a driving limit (it then needs DRIVE_WARN on the same card). */
 export const SHOWS_BAC = /\bBAC\b|\blimit 0\.0\d\b/;
 /** B1: the body the BAC range is computed for ("70 kg man"); the range itself is that body's person-to-person spread. */

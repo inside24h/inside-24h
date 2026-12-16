@@ -1,7 +1,7 @@
 // Phase 4b (critique 2026-11-13, research/improvements/video-critique-2026-11-13.md): each defect the critic found in
 // the v25 samples is guarded here as a CLASS, over every database item (or the fast tier's sample of them) and the
 // audit comparisons, in every cut, not just for the sample that showed it:
-//   B1 a blood alcohol number or a driving limit is never on a card without "Never safe to drive after drinking." on
+//   B1 a blood alcohol number or a driving limit is never on a card without "Never drive after drinking." on
 //      that same card, from its first frame (gauges, chips, end cards), and every BAC range names its body;
 //   B2 an organ a card names is lit above every other organ, and what sits in front of it fades;
 //   M1 no amount shown in the stomach or gut is more than the serving;  M2 the end card's "AFTER 24 HOURS" line is the
@@ -93,12 +93,12 @@ describe('phase 4b: B1 alcohol: no BAC or limit without the warning on the same 
   it('the beer sample: the cold open (frame 0) shows the warning and the body, and the end card repeats the warning', () => {
     const it = by('beer'), o = auditSingle(it.x, 'medium', 'A', AUDIT_PROFILE, it.vname), fs = o.plan.frames;
     const first = textsOf(logText(() => drawFrame(fakeCtx(0.56), 1080, 1920, SRC, singleOverlay(it, o, fs[0]), 'reel', fs[0], o.plan, null))).join(' ');
-    expect(first).toMatch(/BAC/); expect(first).toMatch(/Never safe to drive/); expect(first).toMatch(/for a 70\skg man/); // (a number keeps its unit: a no-break space)
+    expect(first).toMatch(/BAC/); expect(first).toMatch(/Never drive after drinking/); expect(first).toMatch(/for a 70\skg man/); // (a number keeps its unit: a no-break space)
     const out = fs.find((f) => f.phase === 'outro' && endTiming(f, o.plan.outroS).end > 0.9)!;
     const end = textsOf(logText(() => drawFrame(fakeCtx(0.56), 1080, 1920, SRC, singleOverlay(it, o, out), 'reel', out, o.plan, null))).join(' ');
     // (phase P2b, critique M11: the end frame shows only what can be read in its time; with alcohol that always includes
     // the warning line, and a BAC number on it is never without it)
-    expect(end).toMatch(/Never safe to drive/); expect(bacUnwarned(end.split(' '))).toBe(false);
+    expect(end).toMatch(/Never drive after drinking/); expect(bacUnwarned(end.split(' '))).toBe(false);
   });
 });
 

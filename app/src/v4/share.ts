@@ -33,7 +33,7 @@ export const VIDEO_COPY = {
   loop: (solid?: boolean, compare?: boolean, mixed?: boolean) => (compare ? (mixed ? '↻ Watch both again from the start.' : solid ? '↻ Watch both again from the first bite.' : '↻ Watch both again from the first sip.') : solid ? '↻ Now watch the first bite again.' : '↻ Now watch the first sip again.'),
   answerAt: 'Answer at 24 h.',
   fasterOut: 'Faster out ≠ better for you.', // the race with alcohol on one side (spec §4.1)
-  raceLabel: { stomach: 'Out of the stomach', blood: 'Out of the blood', sugar: 'Blood sugar rise', bedtime: 'Still in you at bedtime', alcohol: 'Blood alcohol', sugarG: 'Sugar in it', kcal: 'Calories' },
+  raceLabel: { stomach: 'Out of the stomach', blood: 'Out of the blood', sugar: 'Blood sugar rise', bedtime: 'Still in you at bedtime', alcohol: 'Blood alcohol', sugarG: 'Sugar in it', kcal: 'Calories', nutrient: 'Nutrients in it' },
   smallPrint: 'Simulation for a typical body · not medical advice · anatomy: BodyParts3D, CC BY 4.0',
 } as const;
 /** The plan as the drawing needs it (the cues place every effect). */
@@ -468,7 +468,7 @@ export interface CmpSide { name: string; color: string; step: string; caption: s
   /** round 5: how much ("330 ml", "1 shot · 30 ml"), shown under the name */ serving?: string }
 export interface CmpOverlay { hook: string; clock: string; progress: number; handle: string; a: CmpSide; b: CmpSide; stamp?: string; verdict?: string; solid?: boolean; /** phase 4b: a food vs a drink */ mixed?: boolean;
   /** 2026-10-24 game: the guess line, the race (0..1 per side); round 4: the answer, shown when it is decided */ guess?: boolean; race?: { a: number; b: number };
-  answer?: { a1: string; a2: string; recap: string; kind: 'stomach' | 'blood' | 'sugar' | 'bedtime' | 'alcohol' | 'sugarG' | 'kcal'; winner: 0 | 1 } }
+  answer?: { a1: string; a2: string; recap: string; kind: 'stomach' | 'blood' | 'sugar' | 'bedtime' | 'alcohol' | 'sugarG' | 'kcal' | 'nutrient'; winner: 0 | 1 } }
 
 /** Comparison Reel (9:16): both bodies side by side at the top, where the whole width is free of platform buttons;
  *  the two captions stacked below, inside the safe column. Timing from planCompare (video-plan.ts). */
@@ -1463,7 +1463,9 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
   const gutG: PinnedGauge | null = spv?.gut && !(main && main.curve) ? (() => { const cv = spv.gut!.curve, f = Math.max(0, Math.min(1, u)) * (cv.length - 1), i0 = Math.floor(f), v = lerp(cv[i0], cv[Math.min(cv.length - 1, i0 + 1)], f - i0);
     return { big: spv.gut!.label, small: `${v >= 10 ? Math.round(v) : v.toFixed(1)} ${spv.gut!.unit} of it now`, level: 0, organ: 'stomach', curve: cv, u }; })() : null;
   const panelG = spv ? (main && main.curve ? main : gutG) : null;
-  const inPanel = !!panelG;
+  // (phase P4: while the twist's card is on screen the panel shows the twist: the what-if ghost line or the 3 bodies)
+  const twOn = !!spv?.twist && spv.twistT !== undefined && fr.phase === 'main' && t >= spv.twistT - 1e-6 && t < (spv.twistEnd ?? -Infinity) - 1e-6;
+  const inPanel = !!panelG || twOn;
   const bacFull = fr.beat === 'teaser' || (peak.age >= 0 && peak.age < BAC_FULL_S);
   if (E.main > 0.001) {
     ctx.save(); ctx.globalAlpha = E.main * (fr.phase === 'intro' && fr.beat !== 'teaser' ? smooth((ti - 0.8) / 0.5) : 1);
@@ -1496,7 +1498,8 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
         () => drawGauge(ctx, g, x, y, gw, reel, { bounce: pk < 0.35 ? Math.sin(Math.PI * pk / 0.35) : 0, flash, count: counting }));
       if (pk <= 1.4) drawStamp2(ctx, 'PEAK', x + (right ? gw - 10 : 10), y + h + 8, LIGHT[g.level], right, Math.min(1, (1.4 - pk) / 0.25));
     });
-    if (spv && panelG && !guessBig) {
+    if (twOn) drawTwist(ctx, spv!.twist!, pr, reel);
+    if (spv && panelG && !guessBig && !twOn) {
       const flash = micro.cue?.data?.v === 2 && micro.age < 0.5 ? 1 - micro.age / 0.5 : 0;
       const kind = curveKind(panelG, panelG === gutG), grade = kind === 'glucose' || kind === 'tg' ? 'C' : 'B';
       // (the panel's title never the first words of the card on screen, or of the caption reading it: "Blood sugar dip"
@@ -1513,7 +1516,7 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
   // (phase P2: the guess waits in the top corner until the reveal; the reveal takes the panel's place)
   if (spv?.guess && t >= GUESS_CORNER_S - 0.2 && !answered && fr.phase !== 'outro') { ctx.save(); ctx.globalAlpha = Math.min(E.top, smooth((t - (GUESS_CORNER_S - 0.2)) / 0.2)); drawGuessCorner(ctx, Lo, spv.guess.options, 1); ctx.restore(); }
   // (a video with no curve panel shows the answer in the panel's place; its claim is the reveal's card below)
-  if (spv?.guess && revealOn && !(spv && (main && main.curve ? main : gutG)) && E.main > 0.001) { const rt = t - spv.revealT; ctx.save(); ctx.globalAlpha = E.main; drawReveal(ctx, pr, reel, spv.guess, smooth(rt / 0.25), rt < 0.35 ? Math.sin(Math.PI * rt / 0.35) : 0); ctx.restore(); }
+  if (spv?.guess && revealOn && !twOn && !(spv && (main && main.curve ? main : gutG)) && E.main > 0.001) { const rt = t - spv.revealT; ctx.save(); ctx.globalAlpha = E.main; drawReveal(ctx, pr, reel, spv.guess, smooth(rt / 0.25), rt < 0.35 ? Math.sin(Math.PI * rt / 0.35) : 0); ctx.restore(); }
   // 3) top: brand, hook, clock (it runs backwards in the rewind)
   if (E.top > 0.001) { ctx.save(); ctx.globalAlpha = E.top; topBand(ctx, Lo, fr.phase === 'intro' ? 'INSIDE 24H · WATCH THE NEXT 24 HOURS' : 'INSIDE 24H', o.handle, fr.m, u, fr.rate ?? 0, !!o.solid, fr.beat === 'rewind', fr.phase === 'intro' ? t - TEASER_S - REWIND_S : 9); ctx.restore(); }
   // 4) bottom: the moment's title and its short card; in a glide, the NEXT chip
@@ -1726,7 +1729,7 @@ function gradePill(ctx: CanvasRenderingContext2D, g: string, x: number, y: numbe
   ctx.restore();
   return w;
 }
-/** "BAC 0.012–0.030 % · US limit 0.08 % · EU 0.05 %" / "Never safe to drive after drinking.": the compact limits row. */
+/** "BAC 0.012–0.030 % · US limit 0.08 % · EU 0.05 %" / "Never drive after drinking.": the compact limits row. */
 export function bacRow(small: string): string[] {
   const r = /BAC [\d.]+–[\d.]+ %/.exec(small)?.[0] ?? 'BAC';
   const over = /Over US limit/.test(small);
@@ -1877,6 +1880,77 @@ function drawCurvePanel(ctx: CanvasRenderingContext2D, g: PinnedGauge, r: { x0: 
         .find(([x, y]) => clear({ x0: x - 5, y0: y - pfs * 0.86 - 3, x1: x + lw + 5, y1: y + pfs * 0.26 + 3 }));
       if (spot) plated(pn.label, spot[0], spot[1], pfs, '#ffe28a', { k: pn.keys.join(','), v: `pin:${pn.label}` });
     }
+  }
+  ctx.restore();
+}
+/** Phase P4 (roadmap "Video twists"): the twist in the panel's place while its card is on screen. A ghost: the old run
+ *  grey and dashed, the new one in colour, the difference shaded, with the model delta in words; or the same drink in
+ *  three bodies (neutral labels, kg and sex only), each with its own blood alcohol peak as a range. Its small print is
+ *  always there ("Estimate · Never drive after drinking." with alcohol). Every word tagged for the timeline. */
+function drawTwist(ctx: CanvasRenderingContext2D, tw: import('./video-segments').SpineTwist, r: { x0: number; y0: number; x1: number; y1: number }, reel: boolean) {
+  const { x0, y0, x1, y1 } = r, w = x1 - x0, h = y1 - y0, pad = reel ? 20 : 16, col = '#ffd27a', grey = 'rgba(200,214,230,.75)';
+  ctx.save();
+  ctx.fillStyle = GLASS; roundRect(ctx, x0, y0, w, h, 22); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
+  logBox({ x0, y0, x1, y1, text: '', deco: true, v: 'panelBox' });
+  const tFs = reel ? 30 : 26, sFs = reel ? 21 : 19, nFs = reel ? 20 : 18, ty = y0 + pad + tFs * 0.82, pillW = sFs * 1.9;
+  ctx.textAlign = 'left'; ctx.font = `700 ${tFs}px ${SANS}`; ctx.fillStyle = col;
+  withTag({ v: 'twist' }, () => text(ctx, fit(ctx, tw.title, w - 2 * pad - pillW - 12), x0 + pad, ty));
+  gradePill(ctx, tw.grade, x1 - pad - pillW + 8, ty - 3, sFs);
+  // the small print, at the bottom
+  const noteY = y1 - pad + 2;
+  ctx.font = `600 ${nFs}px ${SANS}`; ctx.fillStyle = tw.curve === 'bac' ? WARN_COL : '#9fb0c4';
+  // (the never-drive line is the video's one approved wording, drawn as its own words beside "Estimate ·")
+  const ni = tw.note.indexOf(DRIVE_WARN), pre = ni > 0 ? tw.note.slice(0, ni) : '', note = shrink(ctx, tw.note, w - 2 * pad, 14);
+  if (pre && note === tw.note) { withTag({ v: 'twist' }, () => text(ctx, pre.trimEnd(), x0 + pad, noteY)); const pw = ctx.measureText(pre).width; withTag({ v: 'twist' }, () => text(ctx, DRIVE_WARN, x0 + pad + pw, noteY)); }
+  else withTag({ v: 'twist' }, () => text(ctx, note, x0 + pad, noteY));
+  if (tw.kind === 'bodies' && tw.bodies?.length) {
+    // the limits above the small print, then three columns: a mini body (its size by its weight), its peak, its label
+    const limY = noteY - nFs * 1.25;
+    ctx.fillStyle = '#c9d6e4'; withTag({ v: 'twist' }, () => text(ctx, shrink(ctx, 'US limit 0.08 % · EU 0.05 %', w - 2 * pad, 14), x0 + pad, limY));
+    const top = ty + 14, labY = limY - nFs * 1.45, valFs = reel ? 26 : 23, valY = labY - nFs * 1.25, bodyB = valY - valFs - 4, bodyH = Math.max(24, bodyB - top);
+    const colW = (w - 2 * pad) / tw.bodies.length, kgMax = Math.max(...tw.bodies.map((b) => b.kg));
+    tw.bodies.forEach((b, i) => {
+      const cx = x0 + pad + colW * (i + 0.5), sc = 0.72 + 0.28 * (b.kg / kgMax), bh = bodyH * sc, hr = bh * 0.16, bw = bh * (0.26 + 0.16 * (b.kg / kgMax));
+      ctx.fillStyle = i === 0 ? col : 'rgba(220,235,250,.55)';
+      ctx.beginPath(); ctx.arc(cx, bodyB - bh + hr, hr, 0, Math.PI * 2); ctx.fill();
+      roundRect(ctx, cx - bw / 2, bodyB - bh + 2 * hr + 3, bw, bh - 2 * hr - 3, Math.min(10, bw / 3)); ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.font = `800 ${valFs}px ${SANS}`; ctx.fillStyle = i === 0 ? col : '#e6edf5';
+      withTag({ v: 'twist', k: tw.key }, () => text(ctx, shrink(ctx, b.text, colW - 10, 14), cx, valY));
+      ctx.font = `600 ${nFs}px ${SANS}`; ctx.fillStyle = '#9fb0c4';
+      withTag({ v: 'twist' }, () => text(ctx, b.label, cx, labY));
+      ctx.textAlign = 'left';
+    });
+    ctx.restore();
+    return;
+  }
+  // a ghost: the legend row (old grey, new in colour), the chart, the delta on its own plate
+  const lgY = ty + tFs * 1.15, sw = 26;
+  ctx.font = `600 ${sFs}px ${SANS}`;
+  const fromW = ctx.measureText(tw.fromText).width;
+  ctx.save(); ctx.strokeStyle = grey; ctx.lineWidth = 3; ctx.setLineDash?.([7, 5]); ctx.beginPath(); ctx.moveTo(x0 + pad, lgY - sFs * 0.3); ctx.lineTo(x0 + pad + sw, lgY - sFs * 0.3); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = grey; withTag({ v: 'twist' }, () => text(ctx, tw.fromText, x0 + pad + sw + 8, lgY));
+  const x2 = x0 + pad + sw + 8 + fromW + 28;
+  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x2, lgY - sFs * 0.3); ctx.lineTo(x2 + sw, lgY - sFs * 0.3); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = col; withTag({ v: 'twist' }, () => text(ctx, shrink(ctx, tw.toText, x1 - pad - (x2 + sw + 8), 14), x2 + sw + 8, lgY));
+  const cy0 = lgY + 14, cy1 = noteY - nFs - 8, cx0 = x0 + pad, cx1 = x1 - pad;
+  const a = tw.base, b = tw.alt;
+  if (a.length > 1 && b.length === a.length && cy1 - cy0 > 24) {
+    const top = Math.max(1e-6, ...a, ...b) * 1.08, bot = Math.min(0, ...a, ...b);
+    const X = (i: number) => cx0 + (i / (a.length - 1)) * (cx1 - cx0), Y = (v: number) => cy1 - ((v - bot) / (top - bot || 1)) * (cy1 - cy0);
+    ctx.save(); ctx.strokeStyle = 'rgba(220,235,250,.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx0, Y(0)); ctx.lineTo(cx1, Y(0)); ctx.stroke(); ctx.restore();
+    // the difference, shaded
+    ctx.beginPath(); a.forEach((v, i) => { if (i) ctx.lineTo(X(i), Y(v)); else ctx.moveTo(X(i), Y(v)); });
+    for (let i = b.length - 1; i >= 0; i--) ctx.lineTo(X(i), Y(b[i]));
+    ctx.closePath(); ctx.fillStyle = 'rgba(255,210,122,.16)'; ctx.fill();
+    ctx.save(); ctx.setLineDash?.([10, 7]); ctx.beginPath(); a.forEach((v, i) => { if (i) ctx.lineTo(X(i), Y(v)); else ctx.moveTo(X(i), Y(v)); }); ctx.strokeStyle = grey; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+    ctx.beginPath(); b.forEach((v, i) => { if (i) ctx.lineTo(X(i), Y(v)); else ctx.moveTo(X(i), Y(v)); }); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.stroke();
+    // the delta, on its own plate at the chart's top right (the curves have come down by then)
+    const pFs = reel ? 22 : 19; ctx.font = `700 ${pFs}px ${SANS}`;
+    const pl = shrink(ctx, tw.plate, (cx1 - cx0) * 0.6, 14), pw = ctx.measureText(pl).width, px = cx1 - pw - 6, py = cy0 + pFs;
+    ctx.save(); ctx.fillStyle = 'rgba(6,12,20,.88)'; roundRect(ctx, px - 6, py - pFs * 0.86 - 3, pw + 12, pFs * 1.12 + 6, 6); ctx.fill(); ctx.restore();
+    ctx.fillStyle = col; withTag({ v: 'twist', k: tw.key }, () => text(ctx, pl, px, py));
   }
   ctx.restore();
 }
@@ -2436,7 +2510,8 @@ function drawCmpEnd5(ctx: CanvasRenderingContext2D, o: CmpOverlay, lines: import
           ctx.font = `700 ${sz(26)}px ${SANS}`; ctx.fillStyle = '#9fb0c4'; withTag({ r: 'score', v: 'end' }, () => text(ctx, r.label ?? '', x + 20, ry));
           const lw = ctx.measureText(`${r.label ?? ''} `).width + 8, tier = r.tiers?.[side];
           ctx.font = `600 ${sz(26)}px ${SANS}`; ctx.fillStyle = tier === null || tier === undefined ? '#8292a7' : ['#9ff0c0', '#ffe28a', '#ffc07a', '#ff9f9f'][tier];
-          withTag({ r: 'score', v: 'end' }, () => text(ctx, shrink(ctx, r.words?.[side] ?? '', cw - 40 - lw, 14), x + 20 + lw, ry));
+          // (phase P4, "Versus v2": the side ahead on this axis carries a check mark)
+          withTag({ r: 'score', v: 'end' }, () => text(ctx, shrink(ctx, `${r.win === side ? '✓ ' : ''}${r.words?.[side] ?? ''}`, cw - 40 - lw, 14), x + 20 + lw, ry));
         });
       });
       y += ch + sz(22);

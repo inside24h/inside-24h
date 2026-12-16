@@ -97,7 +97,7 @@ function makeSingle(x: Analysis, cut: Cut, v: 'A' | 'B', p: Profile, vname: stri
 export function singleFilmIn(x: Analysis, o: SingleOut, cut: Cut, p: Profile = AUDIT_PROFILE): FilmSingleIn {
   const plan = o.plan, st = storyOf(x, x.parts, p); // (phase P2: the story's numbers, to tell the item's own numbers on screen)
   return { x, plan, cut, hook: o.hook, name: o.name, hero: o.hero, after24: o.after24, nums: teleNumsOf(st.numbers),
-    story: { guess: !!plan.spine?.guess, cheat: [st.cheat.bestTime, st.cheat.pairWith, st.cheat.swapFor].filter(Boolean).length, alcohol: st.safety.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } };
+    story: { guess: !!plan.spine?.guess, twist: !!plan.spine?.twist, cheat: [st.cheat.bestTime, st.cheat.pairWith, st.cheat.swapFor].filter(Boolean).length, alcohol: st.safety.alcohol, ...(plan.spine?.answer ? { answer: plan.spine.answer } : {}), ...(plan.spine?.end.lines ? { endCheat: plan.spine.end.lines.filter((l) => l.kind === 'cheat').length, endAxes: plan.spine.end.lines.filter((l) => l.kind === 'axis').length } : {}) } };
 }
 /** The single video laid out in exactly `cut`, before the "not video-worthy" rule picks a cut (for its guard test). */
 export function auditSingleCut(x: Analysis, cut: Cut, v: 'A' | 'B', p: Profile = AUDIT_PROFILE, vname = x.label): SingleOut { return makeSingleCut(x, cut, v, p, vname); }
@@ -465,8 +465,8 @@ export function auditCompares(pairs: { id: string; a: Analysis; b: Analysis; sam
         for (const [t, x] of [[pg.text, pr.a], [pg.textB ?? '', pr.b]] as const) if (t && x.macros.sugarSource && naturalAsTeaspoons(t)) res.issues.push({ cls: 'natural sugar as teaspoons', where: `${where} ${hm(pg.stop)}`, text: t });
       }
       // the guessed number is not said before the answer (both sides alike)
-      if (g && ['sugarG', 'kcal', 'alcohol'].includes(g.kind)) {
-        const re = g.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : g.kind === 'kcal' ? /\d+ kcal/ : /\d+ g of alcohol/;
+      if (g && ['sugarG', 'kcal', 'alcohol', 'nutrient'].includes(g.kind)) {
+        const re = g.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : g.kind === 'kcal' ? /\d+ kcal/ : g.kind === 'nutrient' ? new RegExp(`\\d+(?:\\.\\d+)? g (?:of )?${/protein/.test(g.question) ? 'protein' : /fiber/.test(g.question) ? 'fiber' : 'fat'}\\b`) : /\d+ g of alcohol/;
         const reveal = o.cp.plan.cues.find((c) => c.kind === 'peak')?.t ?? Infinity;
         const early = o.cp.plan.frames.find((f) => f.t + 0.01 < reveal && (re.test(f.cap ?? '') || re.test(f.capB ?? '')));
         if (early) res.issues.push({ cls: 'answer said before the reveal', where, text: `${early.cap ?? ''} || ${early.capB ?? ''}` });

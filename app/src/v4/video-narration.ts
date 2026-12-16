@@ -156,7 +156,7 @@ export function heroLines(hero: { big: string; small: string } | undefined, alco
   // (phase 4b, critique M2: the hero is the PEAK, never "a day later")
   if ((m = /^(\d+) mg caffeine/.exec(big)) && /still in your body|at its highest/.test(small)) return [`At its peak, ${m[1]} mg of caffeine.`, `The caffeine peaked at ${m[1]} mg.`, `${m[1]} mg at its peak.`];
   // alcohol: the BAC range is too long to say well ("zero point zero one one to …"): the safety line instead
-  if (/BAC/.test(small) || alcohol) return ['Never safe to drive after drinking.']; // (phase P2b, M9: the one approved driving wording, video-body DRIVE_WARN)
+  if (/BAC/.test(small) || alcohol) return ['Never drive after drinking.']; // (phase P2b, M9: the one approved driving wording, video-body DRIVE_WARN)
   if ((m = /^(\d+) kcal$/.exec(big))) return [`The total? ${m[1]} kcal.`, `${m[1]} kcal in total.`];
   if ((m = /^(\d+) g$/.exec(big)) && /^(fat|protein|sugar)$/.test(small)) return [`The total? ${m[1]} g of ${small}.`, `${m[1]} g of ${small}.`];
   void all; void alcohol;
@@ -670,7 +670,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     // (phase P2b, full tier, retention: an end frame of 10 s left 3 s silent before the loop line, one of 18 s left 3.4 s
     // between its lines: a line every 2.8 s from its fourth second while the loop line still has room after it, each said
     // once, in this order)
-    const segPool = [...(n.alcohol ? ['Never safe to drive after drinking.'] : []), 'Pause here to read it all.', 'Save it to read again.', n.guess ? 'Did you guess right?' : 'Which one would you pick?'];
+    const segPool = [...(n.alcohol ? ['Never drive after drinking.'] : []), 'Pause here to read it all.', 'Save it to read again.', n.guess ? 'Did you guess right?' : 'Which one would you pick?'];
     for (let t = outro + 3.5; t <= end - TAIL_S - 3.0; t += 2.8) cands.push({ id: 'seg', t, until: end - TAIL_S - 1.6, delay: 1.5, options: segPool, source: '' });
   }
   if (!cmp && axSaid.length) {

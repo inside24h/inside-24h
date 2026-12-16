@@ -5,7 +5,7 @@
 // never asked: then the next question is tried, and if none is clear there is no guess at all.
 
 import { isPluralName, lowerName } from './video-names';
-export type GuessKind = 'stomach' | 'blood' | 'sugar' | 'bedtime' | 'alcohol' | 'sugarG' | 'kcal';
+export type GuessKind = 'stomach' | 'blood' | 'sugar' | 'bedtime' | 'alcohol' | 'sugarG' | 'kcal' | 'nutrient';
 export interface GuessSide {
   name: string;
   alcohol?: boolean;
@@ -18,6 +18,7 @@ export interface GuessSide {
   /** round 15: grams of sugar */ sugarG?: number;
   /** round 18: the portion, in g (or ml) and as said ("330 ml") */ grams?: number; portion?: string;
   /** round 16: kcal */ kcal?: number;
+  /** phase P4: grams of protein, fiber and fat (a question when the others would be a tie) */ protein?: number; fiber?: number; fat?: number;
 }
 export interface Guess {
   kind: GuessKind; question: string;
@@ -78,7 +79,18 @@ export const QUESTION_POOL: Record<string, readonly string[]> = {
   // (phase 4j, critique M1: 115 g of soft pretzel vs 28 g of peanuts asked "which has more calories?": servings that
   // differ are asked about as servings, the amounts under the names, and answered with both)
   'Guess: which serving has more calories?': ['Guess: which serving has more calories?', 'Guess: which serving packs more calories?', 'Guess: more calories per serving, left or right?'],
+  // (phase P4: when the plain questions would be a tie, the nutrient the two differ most in)
+  'Guess: which has more calories per 100 g?': ['Guess: which has more calories per 100 g?', 'Guess: per 100 g, which has more calories?', 'Guess: gram for gram, which has more calories?'],
+  'Guess: which has more protein?': ['Guess: which has more protein?', 'Guess: which one packs more protein?', 'Guess: more protein, left or right?'],
+  'Guess: which has more fiber?': ['Guess: which has more fiber?', 'Guess: which one brings more fiber?', 'Guess: more fiber, left or right?'],
+  'Guess: which has more fat?': ['Guess: which has more fat?', 'Guess: which one has more fat?', 'Guess: more fat, left or right?'],
+  'Guess: which has more protein per 100 g?': ['Guess: which has more protein per 100 g?', 'Guess: per 100 g, which has more protein?'],
+  'Guess: which has more fiber per 100 g?': ['Guess: which has more fiber per 100 g?', 'Guess: per 100 g, which has more fiber?'],
+  'Guess: which has more fat per 100 g?': ['Guess: which has more fat per 100 g?', 'Guess: per 100 g, which has more fat?'],
 };
+/** Phase P4 (roadmap "comparisons without ties", AU-A1.7 "Almost the same. 15 g vs 16 g"): a question is asked only when
+ *  its answer differs by at least this share of the larger value (and the ask's own least gap). */
+export const TIE_SHARE = 0.1;
 export const askedAs = (q: string, seed = 0) => { const p = QUESTION_POOL[q]; return p ? p[Math.abs(Math.floor(seed)) % p.length] : q; };
 export function chooseGuess(a: GuessSide, b: GuessSide, opts: { bedMin?: number; seed?: number } = {}): Guess | null {
   const g = chooseGuess0(a, b, opts);
@@ -177,12 +189,18 @@ function chooseGuess0(a: GuessSide, b: GuessSide, opts: { bedMin?: number } = {}
       answer1: tie ? 'Almost the same.' : `${more}: ${the(sides[w].name)}.`, answer2: `${Math.round(x)} ${unit.split(' ')[0]} vs ${Math.round(y)} ${unit}${kind === 'alcohol' ? '' : sizes}.`,
       recap: tie ? `Answer: ${sides[0].name} and ${lowerName(sides[1].name)}, almost the same.` : `Answer: ${sides[w].name}, ${more.toLowerCase()}.`, progress: [flat, flat] };
   };
-  if (a.alcohol && b.alcohol) return ask('alcohol', 'Guess: which brings more alcohol?', ga, gb, 'g of alcohol', 'More alcohol', 2, Math.max(later(a.bac), later(b.bac)));
+  // (phase P4, roadmap "comparisons without ties": the plain questions in their order, the first whose answer is clearly
+  // apart; never "Almost the same." Else the nutrient the two differ most in, per serving when the servings are alike,
+  // else per 100 g; when nothing is clearly apart, no question at all: the end frame then says the two are alike)
+  const asks: Guess[] = [];
+  if (a.alcohol && b.alcohol) asks.push(ask('alcohol', 'Guess: which brings more alcohol?', ga, gb, 'g of alcohol', 'More alcohol', 2, Math.max(later(a.bac), later(b.bac))));
   // (phase P2b, critique M2: servings of another size are asked per 100 ml or g, and answered so)
   if (!anyAlcohol && sa >= 1 && sb >= 1 && fair(sa, sb)) {
-    if (sameSize) return ask('sugarG', 'Guess: which has more sugar?', sa, sb, 'g of sugar', 'More sugar', 3, Math.max(later(a.sugar), later(b.sugar)));
-    const g = ask('sugarG', `Guess: which has more sugar per 100 ${per100u}?`, per100(sa, ga0), per100(sb, gb0), `g per 100 ${per100u}`, 'More sugar', 0.5, Math.max(later(a.sugar), later(b.sugar)));
-    return { ...g, answer2: `${per100(g.winner ? sb : sa, g.winner ? gb0 : ga0)} g vs ${per100(g.winner ? sa : sb, g.winner ? ga0 : gb0)} g per 100 ${per100u}.` };
+    if (sameSize) asks.push(ask('sugarG', 'Guess: which has more sugar?', sa, sb, 'g of sugar', 'More sugar', 3, Math.max(later(a.sugar), later(b.sugar))));
+    else {
+      const g = ask('sugarG', `Guess: which has more sugar per 100 ${per100u}?`, per100(sa, ga0), per100(sb, gb0), `g per 100 ${per100u}`, 'More sugar', 0.5, Math.max(later(a.sugar), later(b.sugar)));
+      asks.push({ ...g, answer2: `${per100(g.winner ? sb : sa, g.winner ? gb0 : ga0)} g vs ${per100(g.winner ? sa : sb, g.winner ? ga0 : gb0)} g per 100 ${per100u}.` });
+    }
   }
   // (phase 4j, critique M1: "More calories: Soft pretzel. 389 kcal vs 167 kcal." for 115 g against 28 g of peanuts,
   // which have more gram for gram): servings that differ are asked about as servings and answered with both amounts;
@@ -194,21 +212,42 @@ function chooseGuess0(a: GuessSide, b: GuessSide, opts: { bedMin?: number } = {}
     // (the answer is read in one look, under 90 characters: the per-100 g numbers are on the end card's verdict)
     const a1 = `More per serving: ${the(sides[w].name)}.`, a2 = [`${g.answer2} Per 100 g, ${lowerName(sides[l].name)} ${has(sides[l].name)} more (${p100(kl, gl)} vs ${p100(kw, gw)}).`,
       `${g.answer2} Per 100 g, ${lowerName(sides[l].name)} ${has(sides[l].name)} more.`, g.answer2].find((x) => a1.length + x.length < 90) ?? g.answer2;
-    return { ...g, answer1: a1, answer2: a2,
-      recap: `Answer: ${sides[w].name}, per serving (${sides[w].portion} vs ${sides[l].portion}).` };
+    asks.push({ ...g, answer1: a1, answer2: a2,
+      recap: `Answer: ${sides[w].name}, per serving (${sides[w].portion} vs ${sides[l].portion}).` });
+  } else asks.push(g);
+  // (servings of another size: the "same 100 g" question, pretzel vs peanuts: calories, then sugar, gram for gram)
+  if (!sameSize && ga0 > 0 && gb0 > 0) {
+    const kx = Math.round((100 * ka) / ga0), ky = Math.round((100 * kb) / gb0), gk = ask('kcal', 'Guess: which has more calories per 100 g?', kx, ky, 'kcal per 100 g', 'More per 100 g', 10, 60);
+    asks.push({ ...gk, answer2: `${Math.round(gk.winner ? ky : kx)} vs ${Math.round(gk.winner ? kx : ky)} kcal per 100 g.`, recap: `Answer: ${sides[gk.winner].name}, more calories per 100 g.` });
+    if (!anyAlcohol && sa >= 1 && sb >= 1 && !fair(sa, sb)) {
+      const g2 = ask('sugarG', 'Guess: which has more sugar per 100 g?', per100(sa, ga0), per100(sb, gb0), 'g per 100 g', 'More sugar', 0.5, Math.max(later(a.sugar), later(b.sugar)));
+      asks.push({ ...g2, answer2: `${per100(g2.winner ? sb : sa, g2.winner ? gb0 : ga0)} g vs ${per100(g2.winner ? sa : sb, g2.winner ? ga0 : gb0)} g per 100 g.` });
+    }
   }
-  return g;
+  const clear = asks.find((x) => !/^Almost the same/.test(x.answer1));
+  if (clear) return clear;
+  // (the nutrient the two differ most in: at least TIE_SHARE of the larger and 1 g apart, each side at least 1 g of it)
+  const nut = (['protein', 'fiber', 'fat'] as const).map((k) => {
+    const x0 = a[k] ?? 0, y0 = b[k] ?? 0, x = sameSize ? x0 : per100(x0, ga0), y = sameSize ? y0 : per100(y0, gb0);
+    return { k, x, y, rel: Math.abs(x - y) / Math.max(1e-9, Math.max(x, y)), ok: Math.max(x0, y0) >= 1 && Math.abs(x - y) >= 1 && Math.abs(x - y) >= TIE_SHARE * Math.max(x, y) && (sameSize || (x0 - y0) * (x - y) > 0) };
+  }).filter((q) => q.ok).sort((p, q) => q.rel - p.rel)[0];
+  if (nut) {
+    const word = nut.k, q = sameSize ? `Guess: which has more ${word}?` : `Guess: which has more ${word} per 100 g?`, u = sameSize ? `g of ${word}` : 'g per 100 g';
+    const gq = ask('nutrient', q, nut.x, nut.y, u, `More ${word}`, 1, 90);
+    return { ...gq, answer2: sameSize ? gq.answer2 : `${Math.round(gq.winner ? nut.y : nut.x)} g vs ${Math.round(gq.winner ? nut.x : nut.y)} g of ${word} per 100 g.` };
+  }
+  return null;
 }
 
 /** A side of the race from the app's analysis of one food or drink (Compare / analyze.ts). */
-export function guessSideOf(x: { label: string; glucose?: ArrayLike<number> | null; macros?: { sugars: number; grams?: number }; kcal?: number; serving?: string; built: { route?: { segs: (m: number) => Partial<Record<string, { amount: number }>> } | null; caffeine: { doseMg: number; body: ArrayLike<number> }; bac?: ArrayLike<number>; alcoholG?: number } }, name?: string): GuessSide {
+export function guessSideOf(x: { label: string; glucose?: ArrayLike<number> | null; macros?: { sugars: number; grams?: number; protein?: number; fiber?: number; fat?: number }; kcal?: number; serving?: string; built: { route?: { segs: (m: number) => Partial<Record<string, { amount: number }>> } | null; caffeine: { doseMg: number; body: ArrayLike<number> }; bac?: ArrayLike<number>; alcoholG?: number } }, name?: string): GuessSide {
   const r = x.built.route;
   const stomach = r ? Float32Array.from({ length: N }, (_, m) => r.segs(m).stomach?.amount ?? 0) : null;
   return {
     name: name ?? x.label, alcohol: (x.built.alcoholG ?? 0) > 1, amount: stomach ? Math.max(0, ...Array.from(stomach)) : undefined,
     stomach,
     caffeine: x.built.caffeine.doseMg >= 10 ? x.built.caffeine.body : null,
-    bac: (x.built.alcoholG ?? 0) > 1 ? x.built.bac ?? null : null, alcoholG: x.built.alcoholG ?? 0, sugarG: x.macros?.sugars ?? 0, kcal: x.kcal ?? 0, grams: x.macros?.grams, portion: (x.serving ? /(\d+(?:[.,]\d+)?\s*(?:ml|g))\b/i.exec(x.serving.split('·').pop() ?? x.serving)?.[1] : undefined) ?? (x.macros?.grams ? `${Math.round(x.macros.grams)} g` : undefined), // (phase 4j, M1: "1 pretzel" is said in grams)
+    bac: (x.built.alcoholG ?? 0) > 1 ? x.built.bac ?? null : null, alcoholG: x.built.alcoholG ?? 0, sugarG: x.macros?.sugars ?? 0, protein: x.macros?.protein ?? 0, fiber: x.macros?.fiber ?? 0, fat: x.macros?.fat ?? 0, kcal: x.kcal ?? 0, grams: x.macros?.grams, portion: (x.serving ? /(\d+(?:[.,]\d+)?\s*(?:ml|g))\b/i.exec(x.serving.split('·').pop() ?? x.serving)?.[1] : undefined) ?? (x.macros?.grams ? `${Math.round(x.macros.grams)} g` : undefined), // (phase 4j, M1: "1 pretzel" is said in grams)
     sugar: x.glucose ? Float32Array.from({ length: N }, (_, m) => (x.glucose![m] ?? 0) / 18.016) : null,
   };
 }

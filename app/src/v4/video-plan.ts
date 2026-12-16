@@ -108,7 +108,7 @@ export const isLongish = (cut: Cut) => cut !== 'short';
 /** `lines`: the moment's caption cards (video-beats.ts beatLines; computed from title + text when absent). */
 export interface StopIn { min: number; title: string; text: string; lines?: string[]; /** never left out (round 5) */ keep?: boolean; /** round 16: its first cards that must be shown */ must?: number;
   /** phase P2: a moment of the v5 spine (video-segments.ts spineStops): the surprising number, what it means for you, one action; laid out as a card
-   *  (phase P2b: 'reveal', the guess's answer at the moment it happens) */ kind?: 'number' | 'forYou' | 'action' | 'reveal';
+   *  (phase P2b: 'reveal', the guess's answer at the moment it happens; phase P4: 'twist', the what-if or the 3 bodies) */ kind?: 'number' | 'forYou' | 'action' | 'reveal' | 'twist';
   /** phase P2b (critique M11): the least seconds its cards are on screen together (the reveal: 0.3 s a word + 0.5 s) */ minS?: number }
 /** Safety cards (round 5, critic P0): with alcohol, "a breath test can be positive" and "Don't drive." are shown in
  *  EVERY cut, together, and their moment is never left out. */
@@ -172,7 +172,8 @@ export interface Plan { frames: VFrame[]; stops: number[]; stopsU: number[]; pag
 export interface CmpSpine { /** both sides' story numbers for the timeline (side B's keys "b:…") */ nums: import('./video-telemetry').TeleNum[];
   /** one action for the end frame (a side's cheat sheet, the one with a number of its own first) */ action?: { line: string; grade: string }; lines: [Record<string, string[]>, Record<string, string[]>]; axes: [{ label: string; word: string; tier: 0 | 1 | 2 | 3 | null }[], { label: string; word: string; tier: 0 | 1 | 2 | 3 | null }[]]; sources: string;
   /** phase P2b (critique M11): what its end frame shows, readable in its time (video-segments cmpEndOf) */ end?: { lines: import('./video-segments').CmpEndLine[]; seconds: number } }
-export type SpinePlan = import('./video-segments').Spine & { revealT: number; /** phase P2b: the reveal's moment ends (its card leaves) */ revealEnd?: number; /** the end frame starts (the outro) */ endT: number };
+export type SpinePlan = import('./video-segments').Spine & { revealT: number; /** phase P2b: the reveal's moment ends (its card leaves) */ revealEnd?: number; /** the end frame starts (the outro) */ endT: number;
+  /** phase P4: the twist's card is on screen from twistT until twistEnd (the panel shows the twist then) */ twistT?: number; twistEnd?: number };
 /** What the effects need from the model (all optional; the plan works without). */
 export interface PlanFx {
   /** phase P2b (critique M11): the end frame's own length (video-segments endFrameOf: long enough to read it) */ outroS?: number;
@@ -378,7 +379,7 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
   const forced = (x: StopIn) => x.min === peakMin || x.min === payoffMin || !!x.keep || mustOf(x) > 0;
   // (phase P2b: the reveal, the answer at its moment, is the last moment ever left out)
   // (and what it means for you, critique M7, goes after the other kept moments, before the peak)
-  const val = (x: StopIn) => stopValue(x) + (forced(x) ? 10 : 0) + (x.kind === 'reveal' ? 100 : 0) + (x.kind === 'forYou' ? 3 : 0) - ((x.kind === 'number' || x.kind === 'action') && !x.keep ? 8 : 0); // (an extra number or cheat card of the spine goes before a moment of the story)
+  const val = (x: StopIn) => stopValue(x) + (forced(x) ? 10 : 0) + (x.kind === 'reveal' ? 100 : 0) + (x.kind === 'forYou' || x.kind === 'twist' ? 3 : 0) - ((x.kind === 'number' || x.kind === 'action') && !x.keep ? 8 : 0); // (an extra number or cheat card of the spine goes before a moment of the story)
   const teaserMin = fx.teaserMin ?? peakMin ?? story.slice(1).reduce((b, x) => (stopValue(x) > stopValue(b) ? x : b), story[Math.min(1, story.length - 1)]).min;
 
   // (phase P2b, critique M11: a video is never padded past what it has to say: a cut's least length is lowered to
@@ -1402,6 +1403,10 @@ export function withSpine(plan: Plan, sp: import('./video-segments').Spine, live
     i = j;
   }
   plan.cues.sort((a, b) => a.t - b.t);
-  plan.spine = { ...sp, revealT, revealEnd, endT: tOut };
+  // (phase P4: the twist holds while its card is on screen, as the reveal does)
+  let twistT: number | undefined, twistEnd: number | undefined;
+  const tf = sp.twist ? plan.frames.findIndex((f) => f.phase === 'main' && f.cap === sp.twist!.line) : -1;
+  if (tf >= 0) { let j = tf; while (j + 1 < plan.frames.length && plan.frames[j + 1].cap === sp.twist!.line) j++; twistT = plan.frames[tf].t; twistEnd = plan.frames[j].t + 1 / FPS; }
+  plan.spine = { ...sp, revealT, revealEnd, endT: tOut, ...(twistT !== undefined ? { twistT, twistEnd } : {}) };
   return plan;
 }
