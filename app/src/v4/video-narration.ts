@@ -737,8 +737,8 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // for "Blood sugar peaks 1 hour 15 minutes in." left 3.4 s before the next card)
   const flows = (o: NarrLine, y: string) => { const j = out.indexOf(o), nx = Math.min(out[j + 1]?.t ?? outro, outro), e = o.t + speakS(y); return nx - e <= 2.8 || hushed(e, nx) || e >= o.t + speakS(o.text) - 0.05; };
   // (phase P2b, full tier: a line said another way never becomes a card, beat or tease said twice: no card, beat or
-  // tease repeats a line before it, the hook aside)
-  const unrepeated = (o: NarrLine, y: string) => o.id === 'hook' || (!(DEDUP.has(o.id) && out.some((p) => p !== o && p.id !== 'hook' && p.t <= o.t && repeats(shownText(y), p.text)))
+  // tease repeats a line before it, the hook aside; a comparison names its side first, as its cards are chosen)
+  const unrepeated = (o: NarrLine, y: string) => cmp || o.id === 'hook' || (!(DEDUP.has(o.id) && out.some((p) => p !== o && p.id !== 'hook' && p.t <= o.t && repeats(shownText(y), p.text)))
     && !out.some((p) => p !== o && DEDUP.has(p.id) && p.t >= o.t && repeats(p.text, shownText(y))));
   // (the end card's number is said at the end: no callback to it just before)
   let recalled = 0;
