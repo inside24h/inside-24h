@@ -314,6 +314,8 @@ export interface VideoTwist {
   /** the two runs' curves every 5 min (ghost: the old grey one and the new one in colour), in the curve's unit */ base: number[]; alt: number[];
   /** the 3 bodies (bodies), lightest first */ bodies?: BodyRow[];
   /** the small print the visual always carries */ note: string; grade: Level; sources: string[];
+  /** every wording of the card, the seed's own first (video-segments spineStops takes the one the video's other words
+   *  repeat least) */ alts?: string[];
 }
 /** What is still in the gut each minute (stomach, duodenum, small intestine; the route model), in the route's unit. */
 export function gutOf(x: Analysis): number[] {
@@ -352,7 +354,9 @@ export function videoTwistOf(parts: Part[], profile: Profile, overMin = 0, x0?: 
   if (!byKey) twistMemo.set(parts, (byKey = new Map()));
   let r = byKey.get(key);
   if (r === undefined) { r = twistRuns(parts, profile, overMin, x, cut); byKey.set(key, r); }
-  return r && { ...r.t, line: r.alts[Math.abs(Math.floor(seed)) % r.alts.length] };
+  if (!r) return null;
+  const k = Math.abs(Math.floor(seed)) % r.alts.length, alts = [...r.alts.slice(k), ...r.alts.slice(0, k)];
+  return { ...r.t, line: alts[0], alts };
 }
 /** videoTwistOf's model runs: the twist with its first wording, and every wording it may take (`alts`). */
 function twistRuns(parts: Part[], profile: Profile, overMin: number, x: Analysis, cut: 'long' | 'medium' | 'short'): { t: VideoTwist; alts: string[] } | null {
@@ -380,9 +384,9 @@ function twistOnce(parts: Part[], profile: Profile, overMin: number, x: Analysis
       return ghost(key, key, 'bac', title, fromText, toText, line, num(key, d, '‰', `the peak about ${p}% lower`, LEVERS[key].grade, LEVERS[key].sources), a, b, est);
     };
     const g = cut === 'long' ? null : (!x.built.alcoholFed ? twist('withMeal', { withMeal: 0 }, { withMeal: 1 }, 'Empty stomach vs. with a meal', 'Empty stomach', 'With a meal',
-      (p) => [`With a meal: a ${p}% lower peak.`, `Food first: the peak ${p}% lower.`, `Fed: blood alcohol peaks ${p}% lower.`]) : null)
+      (p) => [`With a meal: a ${p}% lower peak.`, `Food first: the peak ${p}% lower.`, `Fed: blood alcohol peaks ${p}% lower.`, `Eat first: blood alcohol peaks ${p}% lower.`, `With food inside: a ${p}% lower peak.`]) : null)
       ?? (canPace(parts) ? twist('pace', { pace: 0 }, { pace: 180 }, 'All at once vs. over 3 h', 'All at once', 'Over 3 h',
-        (p) => [`Over 3 h: the peak ${p}% lower.`, `Spread over 3 h: a ${p}% lower peak.`]) : null);
+        (p) => [`Over 3 h: the peak ${p}% lower.`, `Spread over 3 h: a ${p}% lower peak.`, `Sipped over 3 h: a ${p}% lower peak.`, `Slower, over 3 h: the peak ${p}% lower.`]) : null);
     if (g) return g;
     const bodies = bodiesOf(parts, profile, overMin);
     if (!(bodies[0].peak > 0.005) || !(bodies[0].peak > bodies[1].peak && bodies[1].peak > bodies[2].peak)) return null;
@@ -396,16 +400,17 @@ function twistOnce(parts: Part[], profile: Profile, overMin: number, x: Analysis
     const at = 480, va = curveOf(a, 'caffeine')[at], vb = curveOf(b, 'caffeine')[at], d = Math.round(vb) - Math.round(va);
     if (Math.abs(d) >= 2) {
       const slow = m1 === 2, hA = Math.round(caffeineHalfLifeH(applyLevers(inp, { metabolism: m0 }).profile) * 10) / 10, hB = Math.round(caffeineHalfLifeH(applyLevers(inp, { metabolism: m1 }).profile) * 10) / 10;
-      const line = slow ? pick([`Cleared slowly: ${d} mg more after 8 h.`, `Slow clearance: ${d} mg more after 8 h.`])
-        : pick([`Cleared fast: ${-d} mg less after 8 h.`, `Fast clearance: ${-d} mg less after 8 h.`]);
+      const line = slow ? pick([`Cleared slowly: ${d} mg more after 8 h.`, `Slow clearance: ${d} mg more after 8 h.`, `Slow clearance: ${d} mg more a workday later.`, `Slow clearers: ${d} mg more at 8 h.`])
+        : pick([`Cleared fast: ${-d} mg less after 8 h.`, `Fast clearance: ${-d} mg less after 8 h.`, `Fast clearance: ${-d} mg less a workday later.`, `Fast clearers: ${-d} mg less at 8 h.`]);
       return ghost('metabolism', 'metabolism', 'caffeine', `Half-life ${hA} h vs. ${hB} h`, `${METABOLISM[m0].word} · ${hA} h`, `${METABOLISM[m1].word} · ${hB} h`, line,
         num('metabolism', d, 'mg', `${d >= 0 ? '+' : ''}${d} mg 8 h later`, LEVERS.metabolism.grade, LEVERS.metabolism.sources), a, b, 'Estimate · how fast a body clears caffeine varies');
     }
   }
   if (curve === 'glucose' || curve === 'caffeine') {
     const { a, b } = runs({ portion: 1 }, { portion: 0.5 }), pa = a.sugarPeak ?? 0, pb = b.sugarPeak ?? 0, d = pb - pa, p = pctOf(d, pa);
-    if (pa >= 0.3 && p >= 10 && d < 0) {
-      const line = pick([`Half as much: a ${p}% smaller rise.`, `Half the portion: ${p}% less rise.`]);
+    // (never "100% less rise": a half that barely rises at all is no smaller rise; the gut twist says it then)
+    if (pa >= 0.3 && p >= 10 && p <= 90 && d < 0) {
+      const line = pick([`Half as much: a ${p}% smaller rise.`, `Half the portion: ${p}% less rise.`, `Have half: blood sugar climbs ${p}% less.`, `Half the serving: a ${p}% smaller spike.`, `Half as much: blood sugar ${p}% lower.`, `Just half: the sugar spike ${p}% smaller.`, `Half the portion: a ${p}% gentler climb.`, `Have half: the climb is ${p}% gentler.`, `Half as much: a ${p}% lower glucose high.`, `Just half: a ${p}% gentler glucose curve.`, `Have half: glucose climbs ${p}% less.`, `Just half: the curve tops out ${p}% lower.`, `Just half: a ${p}% flatter curve.`, `Half the serving: ${p}% less of a surge.`]);
       return ghost('portion', 'portion', 'glucose', 'All of it vs. half', 'All of it', 'Half', line, num('portion', d, 'mmol/L', `the rise about ${p}% smaller`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · people differ about ±40%');
     }
   }
@@ -417,12 +422,12 @@ function twistOnce(parts: Part[], profile: Profile, overMin: number, x: Analysis
     if (ca !== null && cb !== null && ca - cb >= 15) {
       // (said no more precisely than the model knows it: to 5 min under an hour, to the half hour from an hour on)
       const d = cb - ca, t = -d < 60 ? durText(-d) : `${Math.round(-d / 30) / 2} h`;
-      const line = pick([`Half as much: gut empty ${t} sooner.`, `Half the portion: done ${t} sooner.`]);
+      const line = pick([`Half as much: gut empty ${t} sooner.`, `Half the portion: done ${t} sooner.`, `Have half: gut done ${t} sooner.`, `Half the serving: digested ${t} sooner.`, `Just half: through your gut ${t} sooner.`]);
       return ghost('portionGut', 'portion', 'gut', 'All of it vs. half', 'All of it', 'Half', line, num('portionGut', d, 'min', `${t} sooner`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · digestion speed varies');
     }
     const d = mxB - mxA, v = Math.round(-d);
     if (v < 2) return null;
-    const line = pick([`Half as much: ${v} ${unit} less to digest.`, `Half the portion: ${v} ${unit} less inside.`]);
+    const line = pick([`Half as much: ${v} ${unit} less to digest.`, `Half the portion: ${v} ${unit} less inside.`, `Have half: ${v} ${unit} less for your gut.`, `Just half: ${v} ${unit} less to break down.`]);
     return ghost('portionGut', 'portion', 'gut', 'All of it vs. half', 'All of it', 'Half', line, num('portionGut', d, unit, `${v} ${unit} less at its fullest`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · digestion speed varies');
   }
 }

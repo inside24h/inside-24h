@@ -4,10 +4,10 @@ import { minutesFromU, uFromMinutes } from '../time';
 import type { Profile } from '../science/profile';
 import { chapterText } from './stories';
 import { beatLines, CAF_PEAK_CARD, eventMin, isCard, MORNING_NO_FACT, SUGAR_PEAK_CARD, timeOfDayOk, tooEarly, type BeatCtx } from './video-beats';
-import { chooseGuess, guessSideOf, type Guess } from './video-guess';
+import { chooseGuess, guessSideOf, NUTRIENT_KEYS, nutrientAsked, nutrientSaid, type Guess } from './video-guess';
 import { hookClassOf, macrosOf, seedOf, type Hook } from './video-hook';
 import { DULL, FPS, LENGTH, outroSeconds, PACE_FAST, PACE_MEAL, planCompare, planVideo, readSeconds, SAFETY, sentences, stopValue, SURGE_FROM, TEASE_HUMAN, withCmpLulls, withLullCards, withSpine, type Cut, type Plan, type PlanFx, type StopIn, type SurgeKind, type VFrame } from './video-plan';
-import { CmpSide, cmpEndOf, cmpVerdictOf, estimateFacts, guessOf, sourcesLine, spineOf, twistSpot, videoSources, type Spine, type SpineIn } from './video-segments';
+import { CmpSide, cmpEndOf, cmpVerdictOf, estimateFacts, guessOf, sourcesLine, spineOf, twistSpots, videoSources, type Spine, type SpineIn } from './video-segments';
 /** Phase P2b (M11): the honest facts per 10 s a plan aims for (above SPINE.FACTS_PER_10S, the margin the estimate needs). */
 export const DENSITY_PLAN = 3.4;
 /** Phase P2b (M11): a video whose honest facts come slower than DENSITY_PLAN is laid out shorter than its cut's least
@@ -608,7 +608,7 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
   const bedClock = clock12(profile.bedtimeMin); // (phase P2b: a 12-hour clock, US English)
   const gq = chooseGuess(guessSideOf(a, cmpName(a.label)), guessSideOf(b, cmpName(b.label)), { bedMin, seed: seedOf(`${a.label} vs ${b.label}`) }); // (phase 4b, M5: the question in its own words)
   // (phase P2: the guessed number is said by neither side before the answer: their budgets keep it for the answer)
-  const hidden = gq?.kind === 'sugarG' ? ['sugarG', 'sugarCubes'] : gq?.kind === 'kcal' ? ['kcal', 'energyDensity'] : gq?.kind === 'alcohol' ? ['alcoholG'] : gq?.kind === 'nutrient' ? [/protein/.test(gq.question) ? 'proteinG' : /fiber/.test(gq.question) ? 'fiberG' : 'fatG'] : [];
+  const hidden = gq?.kind === 'sugarG' ? ['sugarG', 'sugarCubes'] : gq?.kind === 'kcal' ? ['kcal', 'energyDensity'] : gq?.kind === 'alcohol' ? ['alcoholG'] : gq?.kind === 'nutrient' ? NUTRIENT_KEYS[nutrientAsked(gq.question)] : [];
   const v5 = [a, b].map((x) => { const st = storyOf(x, x.parts, profile); return new CmpSide({ story: st, hook: { line1: '', line2: '' }, name: cmpName(x.label), cut, endLines: [], built: x.built as SpineIn['built'], chapters: x.built.story.chapters, alcohol: (x.built.alcoholG ?? 0) > 1, caffeineMg: x.built.caffeine.doseMg, bed: bedClock }, [`${Math.round(x.kcal)} kcal`], hidden); });
   const cardsV5 = (x: Analysis, ls: string[], min: number) => ls.map((l) => v5[x === a ? 0 : 1].card(l, min)).filter(Boolean); // (a quiet card leaves the side quiet: no line)
   const race = gq && gq.kind !== 'bedtime' ? { a: gq.progress[0], b: gq.progress[1] } : null; // (no race for "still in you at bedtime")
@@ -700,7 +700,7 @@ export function comparePlan(a: Analysis, b: Analysis, profile: Profile, cutIn: b
     if (sa[0] && sb[0]) { const card = servingsCard(servingAmount(a), servingAmount(b)); sa[0].lines = [card, ...sa[0].lines]; sb[0].lines = [card, ...sb[0].lines]; }
     // round 17 (critic P2-OJ: "Cola." next to "29 g of sugar: about 7 teaspoons." before the answer): the guessed number
     // is said by neither side before the answer
-    const hide = gq?.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : gq?.kind === 'kcal' ? /\d+ kcal/ : gq?.kind === 'alcohol' ? /\d+ g of alcohol/ : gq?.kind === 'nutrient' ? new RegExp(`\\d+(?:\\.\\d+)? g (?:of )?${/protein/.test(gq.question) ? 'protein' : /fiber/.test(gq.question) ? 'fiber' : 'fat'}\\b`) : null;
+    const hide = gq?.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : gq?.kind === 'kcal' ? /\d+ kcal/ : gq?.kind === 'alcohol' ? /\d+ g of alcohol/ : gq?.kind === 'nutrient' ? nutrientSaid(nutrientAsked(gq.question)) : null;
     const revealMin = fx.peakMin ?? hit ?? 0;
     if (hide) for (const side of [sa, sb]) side.forEach((c, i) => { if (mins0[i] < revealMin) { const ls = c.lines.filter((l) => !hide.test(l)); c.lines = ls.length ? ls : ['']; } });
     // (phase P2: a moment the hiding left with no words on either side says where each one is, as above; never a page
@@ -903,12 +903,34 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
   // (phase P4: the twist stands in for a weak moment the cut keeps without it, video-segments twistSpot, so it costs no
   // other moment its place; with none to stand in for, it is a moment of its own and the planner makes room)
   const tw0 = spine?.twist ? stops1.find((s) => s.kind === 'twist') : undefined;
+  // (it never costs the cut a spine moment it keeps without it, the reveal, what it means for you or the one action: the
+  // next weakest moment is tried, then the twist as a moment of its own; each layout is the planner's own, used as made)
+  let planTw: Plan | undefined;
   if (tw0) {
-    const p0 = planVideo(stops1.filter((s) => s !== tw0), cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);
-    const at = twistSpot(stops1, p0.stops, tw0, fx.seed ?? 0, spine?.answer?.min);
-    if (at >= 0) { const m = stops1[at].min; stops1 = stops1.filter((s) => s !== tw0).map((s) => (s === stops1[at] ? { ...tw0, min: m } : s)); }
+    const fxp = perceive ? { ...fx1, perceive } : fx1, rest = stops1.filter((s) => s !== tw0);
+    const p0 = planVideo(rest, cut, uFromMinutes, minutesFromU, fxp);
+    const spineTexts = new Set(Object.entries(spine!.lines).filter(([, li]) => li.kind === 'reveal' || li.kind === 'forYou' || li.kind === 'action').map(([l]) => l));
+    const had = p0.pages.filter((pg) => spineTexts.has(pg.text)).map((pg) => pg.text);
+    const keepsAll = (p: Plan) => had.every((t) => p.pages.some((pg) => pg.text === t)) && p.pages.some((pg) => pg.text === tw0.text);
+    const spots = twistSpots(stops1, p0.stops, tw0, fx.seed ?? 0, spine?.answer?.min).slice(0, 4);
+    // (then, when each of those still costs a spine moment, the kept moments that take longest to read, anywhere in the
+    // story, still never a turn of it or a safety card)
+    const turn = /peak|dip|drop|crash|sleep|bed|gone|highest|lowest/i;
+    const long = stops1.map((s, i) => ({ s, i })).filter(({ s, i }) => s !== tw0 && !s.kind && !s.must && !spots.includes(i) && !turn.test(s.title) && !(s.lines ?? []).some((l) => turn.test(l) || SAFETY.test(l)) && s.min > 0 && s.min < 1440 && p0.stops.includes(s.min) && stops1.filter((x) => x.min === s.min).length === 1)
+      .sort((p, q) => (q.s.lines ?? []).join(' ').length - (p.s.lines ?? []).join(' ').length).slice(0, 3).map(({ i }) => i);
+    const swap = (at: number) => { const m = stops1[at].min; return rest.map((s) => (s === stops1[at] ? { ...tw0, min: m } : s)); };
+    // (and last, the twist in the best spot with one more weak moment left out, its time for the spine's own)
+    const both = spots.length ? [...spots.slice(1), ...long].slice(0, 3).map((k) => swap(spots[0]).filter((s) => s !== stops1[k])) : [];
+    const tries = [...spots.map(swap), stops1, ...long.map(swap), ...both];
+    let first: { ss: StopIn[]; p: Plan } | undefined;
+    for (const ss of tries) {
+      const p = planVideo(ss, cut, uFromMinutes, minutesFromU, fxp);
+      first ??= { ss, p };
+      if (keepsAll(p)) { first = { ss, p }; break; }
+    }
+    stops1 = first!.ss; planTw = first!.p;
   }
-  let plan = planVideo(stops1, cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);
+  let plan = planTw ?? planVideo(stops1, cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);
   // (phase P2b, M1/M11: a Short that left out its reveal, the answer at its moment, for its 30 s: its cards are read at the
   // readable floor, briskSeconds, so the answer fits)
   // (and so does one that left out what it means for you, M7, or its one action)

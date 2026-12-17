@@ -18,7 +18,7 @@ export interface GuessSide {
   /** round 15: grams of sugar */ sugarG?: number;
   /** round 18: the portion, in g (or ml) and as said ("330 ml") */ grams?: number; portion?: string;
   /** round 16: kcal */ kcal?: number;
-  /** phase P4: grams of protein, fiber and fat (a question when the others would be a tie) */ protein?: number; fiber?: number; fat?: number;
+  /** phase P4: grams of protein, fiber and fat, mg of sodium (a question when the others would be a tie) */ protein?: number; fiber?: number; fat?: number; sodium?: number;
 }
 export interface Guess {
   kind: GuessKind; question: string;
@@ -92,6 +92,12 @@ export const QUESTION_POOL: Record<string, readonly string[]> = {
  *  its answer differs by at least this share of the larger value (and the ask's own least gap). */
 export const TIE_SHARE = 0.1;
 export const askedAs = (q: string, seed = 0) => { const p = QUESTION_POOL[q]; return p ? p[Math.abs(Math.floor(seed)) % p.length] : q; };
+/** Phase P4: the nutrient a 'nutrient' question asks about, the story number it says and how a card would say it (so
+ *  neither side says it before the answer). */
+export type GuessNutrient = 'protein' | 'fiber' | 'fat' | 'sugar' | 'sodium';
+export const nutrientAsked = (question: string): GuessNutrient => (/protein/.test(question) ? 'protein' : /fiber/.test(question) ? 'fiber' : /sodium/.test(question) ? 'sodium' : /sugar/.test(question) ? 'sugar' : 'fat');
+export const NUTRIENT_KEYS: Record<GuessNutrient, string[]> = { protein: ['proteinG'], fiber: ['fiberG'], fat: ['fatG'], sugar: ['sugarG', 'sugarCubes'], sodium: ['sodiumMg'] };
+export const nutrientSaid = (n: GuessNutrient): RegExp => (n === 'sodium' ? /\d+ mg (?:of )?sodium\b|\bsodium:? \d+ mg/i : n === 'sugar' ? /\d+(?:\.\d+)? g of sugar|teaspoons? of sugar/ : new RegExp(`\d+(?:\.\d+)? g (?:of )?${n}\b`));
 export function chooseGuess(a: GuessSide, b: GuessSide, opts: { bedMin?: number; seed?: number } = {}): Guess | null {
   const g = chooseGuess0(a, b, opts);
   return g && opts.seed !== undefined ? { ...g, question: askedAs(g.question, opts.seed) } : g;
@@ -228,28 +234,33 @@ function chooseGuess0(a: GuessSide, b: GuessSide, opts: { bedMin?: number } = {}
   }
   const clear = asks.find((x) => !/^Almost the same/.test(x.answer1));
   if (clear) return clear;
-  // (the nutrient the two differ most in: at least TIE_SHARE of the larger and 1 g apart, each side at least 1 g of it)
-  const nut = (['protein', 'fiber', 'fat'] as const).map((k) => {
-    const x0 = a[k] ?? 0, y0 = b[k] ?? 0, x = sameSize ? x0 : per100(x0, ga0), y = sameSize ? y0 : per100(y0, gb0);
-    return { k, x, y, rel: Math.abs(x - y) / Math.max(1e-9, Math.max(x, y)), ok: Math.max(x0, y0) >= 1 && Math.abs(x - y) >= 1 && Math.abs(x - y) >= TIE_SHARE * Math.max(x, y) && (sameSize || (x0 - y0) * (x - y) > 0) };
+  // (the nutrient the two differ most in: at least TIE_SHARE of the larger and 1 g apart, each side at least 1 g of it;
+  // the sugar or the sodium too, when nothing else is apart (two wines, two sodas of the same amount): those at least a
+  // quarter apart, 0.5 g or 20 mg, said to the tenth of a gram under 10 g; never with grams that only differ by rounding)
+  const nut = (['protein', 'fiber', 'fat', 'sugar', 'sodium'] as const).map((k) => {
+    const x0 = (k === 'sugar' ? a.sugarG : k === 'sodium' ? a.sodium : a[k]) ?? 0, y0 = (k === 'sugar' ? b.sugarG : k === 'sodium' ? b.sodium : b[k]) ?? 0;
+    const x = sameSize ? x0 : per100(x0, ga0), y = sameSize ? y0 : per100(y0, gb0), gap = Math.abs(x - y), rel = gap / Math.max(1e-9, Math.max(x, y));
+    const ok = k === 'sodium' ? gap >= 20 && rel >= 0.25 : k === 'sugar' ? Math.max(x0, y0) >= 1 && gap >= 0.5 && rel >= 0.25 : Math.max(x0, y0) >= 1 && gap >= 1 && rel >= TIE_SHARE;
+    return { k, x, y, rel, ok: ok && (sameSize || (x0 - y0) * (x - y) > 0) };
   }).filter((q) => q.ok).sort((p, q) => q.rel - p.rel)[0];
   if (nut) {
-    const word = nut.k, q = sameSize ? `Guess: which has more ${word}?` : `Guess: which has more ${word} per 100 g?`, u = sameSize ? `g of ${word}` : 'g per 100 g';
-    const gq = ask('nutrient', q, nut.x, nut.y, u, `More ${word}`, 1, 90);
-    return { ...gq, answer2: sameSize ? gq.answer2 : `${Math.round(gq.winner ? nut.y : nut.x)} g vs ${Math.round(gq.winner ? nut.x : nut.y)} g of ${word} per 100 g.` };
+    const word = nut.k, unit = word === 'sodium' ? 'mg' : 'g', q = sameSize ? `Guess: which has more ${word}?` : `Guess: which has more ${word} per 100 g?`, u = sameSize ? `${unit} of ${word}` : `${unit} per 100 g`;
+    const gq = ask('nutrient', q, nut.x, nut.y, u, `More ${word}`, word === 'sodium' ? 20 : word === 'sugar' ? 0.5 : 1, 90);
+    const f = (v: number) => (unit === 'g' && v < 10 ? String(Math.round(v * 10) / 10) : String(Math.round(v))), [w0, w1] = gq.winner ? [nut.y, nut.x] : [nut.x, nut.y];
+    return { ...gq, answer2: `${f(w0)} ${unit} vs ${f(w1)} ${unit} of ${word}${sameSize ? '' : ' per 100 g'}.` };
   }
   return null;
 }
 
 /** A side of the race from the app's analysis of one food or drink (Compare / analyze.ts). */
-export function guessSideOf(x: { label: string; glucose?: ArrayLike<number> | null; macros?: { sugars: number; grams?: number; protein?: number; fiber?: number; fat?: number }; kcal?: number; serving?: string; built: { route?: { segs: (m: number) => Partial<Record<string, { amount: number }>> } | null; caffeine: { doseMg: number; body: ArrayLike<number> }; bac?: ArrayLike<number>; alcoholG?: number } }, name?: string): GuessSide {
+export function guessSideOf(x: { label: string; glucose?: ArrayLike<number> | null; macros?: { sugars: number; grams?: number; protein?: number; fiber?: number; fat?: number; sodiumMg?: number }; kcal?: number; serving?: string; built: { route?: { segs: (m: number) => Partial<Record<string, { amount: number }>> } | null; caffeine: { doseMg: number; body: ArrayLike<number> }; bac?: ArrayLike<number>; alcoholG?: number } }, name?: string): GuessSide {
   const r = x.built.route;
   const stomach = r ? Float32Array.from({ length: N }, (_, m) => r.segs(m).stomach?.amount ?? 0) : null;
   return {
     name: name ?? x.label, alcohol: (x.built.alcoholG ?? 0) > 1, amount: stomach ? Math.max(0, ...Array.from(stomach)) : undefined,
     stomach,
     caffeine: x.built.caffeine.doseMg >= 10 ? x.built.caffeine.body : null,
-    bac: (x.built.alcoholG ?? 0) > 1 ? x.built.bac ?? null : null, alcoholG: x.built.alcoholG ?? 0, sugarG: x.macros?.sugars ?? 0, protein: x.macros?.protein ?? 0, fiber: x.macros?.fiber ?? 0, fat: x.macros?.fat ?? 0, kcal: x.kcal ?? 0, grams: x.macros?.grams, portion: (x.serving ? /(\d+(?:[.,]\d+)?\s*(?:ml|g))\b/i.exec(x.serving.split('·').pop() ?? x.serving)?.[1] : undefined) ?? (x.macros?.grams ? `${Math.round(x.macros.grams)} g` : undefined), // (phase 4j, M1: "1 pretzel" is said in grams)
+    bac: (x.built.alcoholG ?? 0) > 1 ? x.built.bac ?? null : null, alcoholG: x.built.alcoholG ?? 0, sugarG: x.macros?.sugars ?? 0, protein: x.macros?.protein ?? 0, fiber: x.macros?.fiber ?? 0, fat: x.macros?.fat ?? 0, sodium: x.macros?.sodiumMg ?? 0, kcal: x.kcal ?? 0, grams: x.macros?.grams, portion: (x.serving ? /(\d+(?:[.,]\d+)?\s*(?:ml|g))\b/i.exec(x.serving.split('·').pop() ?? x.serving)?.[1] : undefined) ?? (x.macros?.grams ? `${Math.round(x.macros.grams)} g` : undefined), // (phase 4j, M1: "1 pretzel" is said in grams)
     sugar: x.glucose ? Float32Array.from({ length: N }, (_, m) => (x.glucose![m] ?? 0) / 18.016) : null,
   };
 }

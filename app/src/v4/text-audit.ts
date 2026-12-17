@@ -34,6 +34,7 @@ import { spineStops } from './video-segments';
 import { filmSingle, worthyCut, type FilmSingleIn } from './video-film';
 import { storyOf } from './story/foodStory';
 import { teleNumsOf } from './video-telemetry';
+import { nutrientAsked, nutrientSaid } from './video-guess';
 
 export const AUDIT_PROFILE: Profile = { ...DEFAULT_PROFILE, drinkAtMin: 22 * 60 };
 export const AUDIT_CUTS: Cut[] = ['long', 'medium', 'short'];
@@ -466,7 +467,7 @@ export function auditCompares(pairs: { id: string; a: Analysis; b: Analysis; sam
       }
       // the guessed number is not said before the answer (both sides alike)
       if (g && ['sugarG', 'kcal', 'alcohol', 'nutrient'].includes(g.kind)) {
-        const re = g.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : g.kind === 'kcal' ? /\d+ kcal/ : g.kind === 'nutrient' ? new RegExp(`\\d+(?:\\.\\d+)? g (?:of )?${/protein/.test(g.question) ? 'protein' : /fiber/.test(g.question) ? 'fiber' : 'fat'}\\b`) : /\d+ g of alcohol/;
+        const re = g.kind === 'sugarG' ? /\d+ g of sugar|teaspoons? of sugar/ : g.kind === 'kcal' ? /\d+ kcal/ : g.kind === 'nutrient' ? nutrientSaid(nutrientAsked(g.question)) : /\d+ g of alcohol/;
         const reveal = o.cp.plan.cues.find((c) => c.kind === 'peak')?.t ?? Infinity;
         const early = o.cp.plan.frames.find((f) => f.t + 0.01 < reveal && (re.test(f.cap ?? '') || re.test(f.capB ?? '')));
         if (early) res.issues.push({ cls: 'answer said before the reveal', where, text: `${early.cap ?? ''} || ${early.capB ?? ''}` });

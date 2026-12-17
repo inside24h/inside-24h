@@ -379,7 +379,10 @@ export function planVideo(stopsIn: StopIn[], cut: Cut, toU: (m: number) => numbe
   const forced = (x: StopIn) => x.min === peakMin || x.min === payoffMin || !!x.keep || mustOf(x) > 0;
   // (phase P2b: the reveal, the answer at its moment, is the last moment ever left out)
   // (and what it means for you, critique M7, goes after the other kept moments, before the peak)
-  const val = (x: StopIn) => stopValue(x) + (forced(x) ? 10 : 0) + (x.kind === 'reveal' ? 100 : 0) + (x.kind === 'forYou' || x.kind === 'twist' ? 3 : 0) - ((x.kind === 'number' || x.kind === 'action') && !x.keep ? 8 : 0); // (an extra number or cheat card of the spine goes before a moment of the story)
+  // (phase P4: in a video with a twist, the one action ranks with it and with what it means for you: the twist never costs
+  // the video its action; a moment of the story goes first)
+  const withTwist = stopsIn.some((x) => x.kind === 'twist');
+  const val = (x: StopIn) => stopValue(x) + (forced(x) ? 10 : 0) + (x.kind === 'reveal' ? 100 : 0) + (x.kind === 'forYou' || x.kind === 'twist' || (x.kind === 'action' && x.keep && withTwist) ? 3 : 0) - ((x.kind === 'number' || x.kind === 'action') && !x.keep ? 8 : 0); // (an extra number or cheat card of the spine goes before a moment of the story)
   const teaserMin = fx.teaserMin ?? peakMin ?? story.slice(1).reduce((b, x) => (stopValue(x) > stopValue(b) ? x : b), story[Math.min(1, story.length - 1)]).min;
 
   // (phase P2b, critique M11: a video is never padded past what it has to say: a cut's least length is lowered to

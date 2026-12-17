@@ -342,6 +342,10 @@ P3 comes before P4 because the video CTA ("Run your body: inside24h/food/<slug>"
 - Facts/10 s stays ≥ 3.0 with twists included.
 - Critic on 6 GPU samples (including 2 compares and 1 bodies strip) with no P0/P1.
 
+**Status (2026-12-17):** twists, the 3-bodies strip and comparisons without ties are built (story/twists.ts, video-segments, video-guess). Deferred, with reasons:
+- Composition line for recipes (carbonara): the food data has no ingredient parts for recipe items, so there is nothing true to list. A data task (add parts to recipe items), not a P4 blocker. Mixes with parts (aperol spritz) already show their serving card.
+- Shared two-curve graph in the compare split frame (CompareVideo / drawCmpFrame): each half already draws its own main-curve gauge; one shared graph means a new box in the split frame's middle, which every comparison sweep (no text over text, safe frame, pins over words, density) would have to re-prove on every pair × cut. Left for its own step with its own render checks, so readability is never traded for it.
+
 ---
 
 ## P5: Site explorables, Size L

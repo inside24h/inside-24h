@@ -183,6 +183,13 @@ export interface Spine {
 export interface SpineTwist { kind: 'ghost' | 'bodies'; key: string; line: string; title: string; curve: VideoCurve; fromText: string; toText: string;
   /** the model delta in words, on the chart ("the peak about 40% lower") */ plate: string; note: string; grade: Level;
   base: number[]; alt: number[]; bodies?: { label: string; text: string; peak: number; kg: number; sex: string }[] }
+/** Phase P4: what a twist means, said by the voice after its card (no number of its own: the card's number may be one
+ *  the video said before, which the voice never says twice), by the twist's key. */
+export const TWIST_SO_WHAT: Record<string, string> = {
+  'twist.portion': 'The amount sets the size of the curve.', 'twist.portionGut': 'Less food, less work for your gut.',
+  'twist.metabolism': 'Bodies clear caffeine at different speeds.', 'twist.withMeal': 'Food in the stomach slows the alcohol down.',
+  'twist.pace': 'Slower sips give the liver more time.', 'twist.bodies': 'The same drink, a different peak in each body.',
+};
 /** Phase P4: the kicker over the twist's card. */
 export const TWIST_TITLE: Record<SpineTwist['kind'], string> = { ghost: 'What if', bodies: 'Three bodies' };
 /** Phase P4: the moment a twist takes the place of (its index in `stops`), or -1: a cut is full, so the twist stands in
@@ -191,6 +198,10 @@ export const TWIST_TITLE: Record<SpineTwist['kind'], string> = { ghost: 'What if
  *  turn of the story, nothing it must show, no organ's own name for a title ("Kidneys": the camera's own moments stay), on the same side
  *  of the answer's moment as the twist, and first one that takes at least as long to read. */
 export function twistSpot(stops: readonly StopIn[], kept: readonly number[], tw: StopIn, seed: number, answerMin?: number): number {
+  return twistSpots(stops, kept, tw, seed, answerMin)[0] ?? -1;
+}
+/** Every moment the twist may take the place of, the best first (twistSpot). */
+export function twistSpots(stops: readonly StopIn[], kept: readonly number[], tw: StopIn, seed: number, answerMin?: number): number[] {
   const turn = /peak|dip|drop|crash|sleep|bed|gone|highest|lowest/i, aim = 0.55 + 0.3 * (((seed >>> 5) % 1000) / 1000);
   const ms = kept.filter((m) => m > 0 && m < 1440).sort((p, q) => p - q);
   const side = (m: number) => (answerMin === undefined ? 0 : m < answerMin ? -1 : 1);
@@ -199,7 +210,7 @@ export function twistSpot(stops: readonly StopIn[], kept: readonly number[], tw:
     .filter(({ st, k }) => st !== tw && !st.kind && !st.keep && !st.must && ms.includes(st.min) && stops.filter((x) => x.min === st.min).length === 1 && k >= 0.45 && k <= 0.9
       && side(st.min) === side(tw.min) && !(st.lines ?? []).some((l) => SAFETY.test(l) || turn.test(l)) && !turn.test(st.title) && !(beatOrgans(st.title, null).named && st.title.trim().split(/\s+/).length <= 2))
     .sort((p, q) => Number((p.st.lines ?? []).join(' ').length < tw.text.length) - Number((q.st.lines ?? []).join(' ').length < tw.text.length) || digits(p.st.lines?.[0] ?? '') - digits(q.st.lines?.[0] ?? '') || Math.abs(p.k - aim) - Math.abs(q.k - aim));
-  return c.length ? c[0].i : -1;
+  return c.map((x) => x.i);
 }
 /** The curves the panel draws (video-body mainGauge): blood alcohol, blood sugar, caffeine, blood fat, or the gut. */
 export type PinCurve = 'bac' | 'glucose' | 'caffeine' | 'tg' | 'gut';
@@ -1144,14 +1155,25 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   // (phase P4, roadmap "Video twists": the twist at about 70 % of the story, a moment of its own kept in every medium and
   // long cut: one lever changed, both runs fresh model runs, or the same drink in three bodies; never before the answer
   // when any of its words would say it, then just after the reveal)
-  const tw = c.cut !== 'short' ? c.twist : null;
+  // (its wording: of the card's wordings, the one whose words the video's other moments say least, so no word comes a third
+  // time, "rise" after "lowers the rise", "8 h" after "every 6 hours"; the seed's own first on a tie)
+  const tw0 = c.cut !== 'short' ? c.twist : null;
+  const wordsIn = (l: string) => (l.toLowerCase().replace(/\b\d+(?:\.\d+)? ?h\b/g, ' hour ').replace(/\b\d+ ?min\b/g, ' minute ').match(/[a-z]{4,}/g) ?? []).map((w) => w.replace(/s$/, ''));
+  const countWords = (ls: string[]) => { const m = new Map<string, number>(); for (const w of ls.flatMap(wordsIn)) m.set(w, (m.get(w) ?? 0) + 1); return m; };
+  const saidElse = countWords([...res.flatMap((x) => [x.title, ...(x.lines ?? [])]), ...Object.values(lines).map((li) => li.soWhat ?? '')]);
+  const twLines = tw0 ? (tw0.alts ?? [tw0.line]).filter((l) => okCard(l) && !lines[l] && !heads.some((h) => nearSame(l, h))) : [];
+  // (a word every wording has cannot be avoided: only the words a wording can leave out count)
+  const twAll = twLines.length ? twLines.map((l) => new Set(wordsIn(l))).reduce((p, q) => new Set([...p].filter((w) => q.has(w)))) : new Set<string>();
+  // (a word said twice elsewhere would come a third time)
+  const twScore = (l: string, said: Map<string, number> = saidElse) => wordsIn(l).filter((w) => !twAll.has(w)).filter((w) => (said.get(w) ?? 0) >= 2).length; // (only a word said twice already counts: else the seed's own wording, so two foods of a class are worded apart)
+  const tw = tw0 && twLines.length ? { ...tw0, line: twLines.reduce((p, l) => (twScore(l) < twScore(p) ? l : p)) } : tw0;
   if (tw && okCard(tw.line) && !lines[tw.line] && !heads.some((h) => nearSame(tw.line, h))) {
     const texts = [tw.line, tw.delta.text, ...(tw.bodies ?? []).map((r) => r.text)];
     const spoils = !!(g && ans) && texts.some((l) => spoilsAnswer(l, ans!, g!.key));
     // (at about 70 % of the story's moments as they stand now, the spine's own among them; a minute after that moment)
     const ms = res.map((x) => x.min).filter((m) => m > 0 && m < 1440).sort((p, q) => p - q), m7 = ms.length ? ms[Math.min(ms.length - 1, Math.floor(0.7 * ms.length))] : 60, nx7 = ms.find((x) => x > m7) ?? Math.min(1439, m7 + 60);
     const min = spoils ? at(Math.min(1439, ans!.min + 6)) : atS(Math.min(1439, m7 + Math.max(0.5, Math.min(20, (nx7 - m7) / 3))));
-    lines[tw.line] = { kind: 'twist', keys: [], grade: tw.grade, own: true };
+    lines[tw.line] = { kind: 'twist', keys: [], grade: tw.grade, own: true, ...(TWIST_SO_WHAT[tw.delta.key] ? { soWhat: TWIST_SO_WHAT[tw.delta.key] } : {}) };
     // (added as a moment of its own; video-story singlePlan then puts it in the place of a weak moment the cut keeps, twistSpot)
     res.push({ min, title: TWIST_TITLE[tw.kind], text: tw.line, lines: [tw.line], keep: true, must: 1, kind: 'twist' });
     const day = (y: readonly number[]) => (y.length ? Array.from({ length: 64 }, (_, i) => y[Math.max(0, Math.min(y.length - 1, Math.round(minutesFromU(i / 63) / 5)))]) : []);
@@ -1221,6 +1243,14 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   for (const st of res) if (st.min === 0 && !st.lines?.length && (s.numbers.grams?.value ?? 0) > 0) {
     const l0 = `${s.numbers.grams.text} in one serving.`;
     if (![sp.hook.line1, sp.hook.line2].some((h) => !!h && (nearSame(l0, h) || h.includes(s.numbers.grams.text)))) { st.lines = [l0]; lines[l0] = { kind: 'ladder', keys: ['grams'], grade: gradeOf(s, ['grams']), own: true }; }
+  }
+  // (phase P4: the twist's wording again once every moment is in, the cards added for a longer cut and what the voice says
+  // after a card among them: the one whose words they repeat least; on a tie the one chosen above stays)
+  const twSt = res.find((x) => x.kind === 'twist');
+  if (twSt && sp.twist && twLines.length > 1) {
+    const cur = sp.twist.line, said = countWords([...res.filter((x) => x !== twSt).flatMap((x) => [x.title, ...(x.lines ?? [])]), ...Object.entries(lines).filter(([l]) => l !== cur).map(([, li]) => li.soWhat ?? '')]);
+    const best = twLines.filter((l) => l === cur || !lines[l]).reduce((p, l) => (twScore(l, said) < twScore(p, said) ? l : p), cur);
+    if (best !== cur) { const li = lines[cur]; delete lines[cur]; lines[best] = li; twSt.text = best; twSt.lines = [best]; sp.twist.line = best; }
   }
   sp.lines = lines;
   sp.pins = pinsOf(c, b);

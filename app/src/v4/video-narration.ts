@@ -40,7 +40,7 @@ export interface NarrLine {
 }
 export interface NarrIn {
   plan: Pick<Plan, 'seconds' | 'cues' | 'introS' | 'outroS'> & { frames?: readonly (Pick<VFrame, 'phase' | 't' | 'cap' | 'capB' | 'title' | 'titleB' | 'tease'> & { stop?: number })[];
-    /** phase P2: the v5 spine's cards (their "so what") and its guess (the reveal is said) */ spine?: { lines: Record<string, { soWhat?: string }>; guess: { letter: string; options: string[]; answer: number } | null; revealT: number } };
+    /** phase P2: the v5 spine's cards (their "so what") and its guess (the reveal is said) */ spine?: { lines: Record<string, { soWhat?: string; kind?: string }>; guess: { letter: string; options: string[]; answer: number } | null; revealT: number } };
   kind: 'single' | 'compare';
   seed: number;
   alcohol?: boolean; caffeine?: boolean; solid?: boolean;
@@ -409,7 +409,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     return Math.max(0, e - t);
   };
   // candidates; placed in time order, each as soon after the one before as it may (`delay`), else left out
-  type Cand = Omit<NarrLine, 'slotS' | 'say' | 'text'> & { until: number; delay: number; options: readonly string[]; /** v22: tried first */ pref?: readonly string[]; /** v23b: said even if a word repeats */ must?: boolean; /** phase 4k: the card that answers the hook (its words are kept free for it) */ pay?: boolean };
+  type Cand = Omit<NarrLine, 'slotS' | 'say' | 'text'> & { until: number; delay: number; options: readonly string[]; /** phase P4: the card says the video's twist (its own number, read even if a number like it was said: what is shown is said) */ twistOf?: readonly string[]; /** v22: tried first */ pref?: readonly string[]; /** v23b: said even if a word repeats */ must?: boolean; /** phase 4k: the card that answers the hook (its words are kept free for it) */ pay?: boolean };
   const cands: Cand[] = [];
   const cmp = n.kind === 'compare', calm = !!n.alcohol;
   const peak = at('peak')[0];
@@ -599,7 +599,8 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       const plus = fresh1.length && fresh1.length < parts.length && fresh1.every((x) => qtyOf(x).length > 0) ? [`Plus ${lc1(fresh1.join(', '))}.`] : [];
       // (phase P2b: the reveal's card is read after its letter, "The answer is B.", never left a silent hold)
       const isReveal = !!n.plan.spine?.guess && sp.a === (n.plan.spine.guess as { claim?: string }).claim;
-      cands.push({ id: 'card', t, until: isPay ? Math.max(until, sp.t1 + 0.3) : until, delay: isPay ? 99 : isReveal ? Math.max(late, 3) : late, ...(isPay ? { pay: true } : {}), options: [...pay, ...anch, ...rise, ...(wl ? [] : said), ...plus, ...(isPay ? [] : beats()), ...(isPay && wl ? said : [])] /* (phase 4b: the hook's answer is never swapped for a filler) */, source: `${sp.title} ${sp.a} ${wl}`, ...(onTop ? {} : { card: sp.a, side: 0 as const }), ...(isPay ? { must: true } : {}) });
+      const twistOf = n.plan.spine?.lines[sp.a]?.kind === 'twist' ? said : undefined;
+      cands.push({ id: 'card', t, until: isPay ? Math.max(until, sp.t1 + 0.3) : until, delay: isPay ? 99 : isReveal ? Math.max(late, 3) : late, ...(isPay ? { pay: true } : {}), ...(twistOf ? { twistOf } : {}), options: [...pay, ...anch, ...rise, ...(wl ? [] : said), ...plus, ...(isPay ? [] : beats()), ...(isPay && wl ? said : [])] /* (phase 4b: the hook's answer is never swapped for a filler) */, source: `${sp.title} ${sp.a} ${wl}`, ...(onTop ? {} : { card: sp.a, side: 0 as const }), ...(isPay ? { must: true } : {}) });
       return;
     }
     // comparison: a card both sides show is said once; the two names as "Left: … Right: …"; else each side whose card
@@ -703,7 +704,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       && (c.id !== 'beat' && c.id !== 'twist' && c.id !== 'setup' || shownAt(x, t))
       && !(c.id === 'answer' && out.length > 0 && [...stems(x)].filter((w) => stems(out[out.length - 1].text).has(w)).length >= 2) // (v21b: not "One full day later. That's one full day…")
       && !(isFact(x) && t < revealOf(x)) // (a fact that would give the answer away: after it)
-      && !(!cmp && c.id !== 'hook' && saysAgain(x, out)) // (v23d: no number twice in one video)
+      && !(!cmp && c.id !== 'hook' && saysAgain(x, out) && !c.twistOf?.includes(x)) // (v23d: no number twice in one video; phase P4: the twist's card is read as shown)
       && !(c.id !== 'hook' && filler(x) && qtyOf(x).length > 0 && qtyOf(x).every((v) => out.some((o) => qtyOf(o.text).includes(v)))) // (no number twice)
       && !(c.id === 'payoff' && out.some((o) => /peak/i.test(o.text) && qtyOf(o.text).some((v) => qtyOf(x).includes(v)))) // (the peak already said it)
       && !(c.id === 'twist' && (out.some((o) => o.id === 'twist') || (qtyOf(x).length > 0 && qtyOf(x).every((v) => out.some((o) => qtyOf(o.text).includes(v))))))
@@ -749,7 +750,8 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     const ws = [...stems(x)].filter((w) => !nameWords.has(w) && win.filter((o) => stems(o.text).has(w)).length >= VARIETY_MAX), undo: [NarrLine, string, string][] = [];
     for (const o of win) {
       if (o.id === 'hook' || !ws.some((w) => stems(o.text).has(w))) continue;
-      const v = variants(o.text).slice(1).find((y) => ws.every((w) => !stems(y).has(w)) && unrepeated(o, y) && (!o.card || o.card.split('|').every((c) => variants(c).some((z) => y.toLowerCase().includes(z.slice(1).toLowerCase())))));
+      // (phase P4: a line said another way still fits its own slot: "Blood sugar is at its peak right about now." is longer)
+      const v = variants(o.text).slice(1).find((y) => ws.every((w) => !stems(y).has(w)) && unrepeated(o, y) && speakS(y) <= o.slotS + 1e-6 && (!o.card || o.card.split('|').every((c) => variants(c).some((z) => y.toLowerCase().includes(z.slice(1).toLowerCase())))));
       if (!v) continue;
       undo.push([o, o.text, o.say]);
       Object.assign(o, { text: shownText(v), say: speakable(v) });
