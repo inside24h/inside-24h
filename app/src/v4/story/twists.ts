@@ -341,12 +341,31 @@ export function bodiesOf(parts: Part[], p: Profile, overMin = 0): BodyRow[] {
 const pctOf = (d: number, base: number) => Math.round((100 * Math.abs(d)) / Math.max(1e-9, Math.abs(base)) / 5) * 5;
 /** The video's twist for an item (null: none: water-like items with nothing to change are listed by the tests).
  *  `cut`: a long cut of alcohol shows the 3 bodies; `seed` picks a card's wording (two foods of a class word it apart). */
+// (the twist's model runs are the same for every hook, wording seed and, but for alcohol, cut: they are made once per item,
+// body and cut kind and kept with the item's parts, so a video planned again, for another hook or cut, costs no new runs;
+// the card's wording is then picked by the seed. Only the runs are kept, never anything a run did not compute)
+const twistMemo = new WeakMap<Part[], Map<string, { t: VideoTwist; alts: string[] } | null>>();
 export function videoTwistOf(parts: Part[], profile: Profile, overMin = 0, x0?: Analysis, cut: 'long' | 'medium' | 'short' = 'medium', seed = 0): VideoTwist | null {
-  const inp: WhatIfInput = { parts, profile, overMin };
   const x = x0 ?? analyze(parts, profile, overMin);
+  const key = `${JSON.stringify(profile)}|${overMin}|${mainCurveOf(x) === 'bac' && cut === 'long' ? 'long' : 'other'}`;
+  let byKey = twistMemo.get(parts);
+  if (!byKey) twistMemo.set(parts, (byKey = new Map()));
+  let r = byKey.get(key);
+  if (r === undefined) { r = twistRuns(parts, profile, overMin, x, cut); byKey.set(key, r); }
+  return r && { ...r.t, line: r.alts[Math.abs(Math.floor(seed)) % r.alts.length] };
+}
+/** videoTwistOf's model runs: the twist with its first wording, and every wording it may take (`alts`). */
+function twistRuns(parts: Part[], profile: Profile, overMin: number, x: Analysis, cut: 'long' | 'medium' | 'short'): { t: VideoTwist; alts: string[] } | null {
+  let alts: string[] = [];
+  const t = twistOnce(parts, profile, overMin, x, cut, (xs) => { alts = [...xs]; return xs[0]; });
+  return t && { t, alts };
+}
+function twistOnce(parts: Part[], profile: Profile, overMin: number, x: Analysis, cut: 'long' | 'medium' | 'short', pick: (xs: readonly string[]) => string): VideoTwist | null {
+  const inp: WhatIfInput = { parts, profile, overMin };
   const curve = mainCurveOf(x);
-  const pick = <T,>(xs: readonly T[]) => xs[Math.abs(Math.floor(seed)) % xs.length];
-  const runs = (from: LeverState, to: LeverState) => ({ a: runWhatIf(inp, from), b: runWhatIf(inp, to), pa: applyLevers(inp, from).profile, pb: applyLevers(inp, to).profile });
+  // (each lever state is run once: the portion runs serve both the sugar and the gut twist)
+  const done = new Map<string, Analysis>(), run = (st: LeverState) => { const k = JSON.stringify(st); let y = done.get(k); if (!y) done.set(k, (y = runWhatIf(inp, st))); return y; };
+  const runs = (from: LeverState, to: LeverState) => ({ a: run(from), b: run(to) });
   const num = (key: string, value: number, unit: string, text: string, grade: Level, sources: string[]): StoryNumber => ({ key: `twist.${key}`, value: r2(value), unit, text, grade, sources: [...sources], origin: 'model', itemSpecific: true });
   const ghost = (key: string, lever: LeverKey, c: VideoCurve, title: string, fromText: string, toText: string, line: string, d: StoryNumber, a: Analysis, b: Analysis, note: string): VideoTwist => {
     const L = LEVERS[lever], cv = (y: Analysis) => (c === 'gut' ? every5(gutOf(y)) : every5(curveOf(y, c)));
@@ -396,7 +415,8 @@ export function videoTwistOf(parts: Part[], profile: Profile, overMin = 0, x0?: 
     const unit = x.built.route?.unit ?? 'g', mxA = Math.max(...ga), mxB = Math.max(...gb);
     if (!(mxA >= 5)) return null;
     if (ca !== null && cb !== null && ca - cb >= 15) {
-      const d = cb - ca, t = durText(-d);
+      // (said no more precisely than the model knows it: to 5 min under an hour, to the half hour from an hour on)
+      const d = cb - ca, t = -d < 60 ? durText(-d) : `${Math.round(-d / 30) / 2} h`;
       const line = pick([`Half as much: gut empty ${t} sooner.`, `Half the portion: done ${t} sooner.`]);
       return ghost('portionGut', 'portion', 'gut', 'All of it vs. half', 'All of it', 'Half', line, num('portionGut', d, 'min', `${t} sooner`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · digestion speed varies');
     }

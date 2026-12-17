@@ -1,5 +1,8 @@
 # Audit C14 (2026-11-12): every push / pull request runs the type check, the fast test tier (~1 min) and the
-# single-file v4 build. The full test tier (all sweeps, > 10 min) runs nightly and on demand: test-full.yml.
+# single-file v4 build.
+# Phase P4 (2026-12-17): the fast tier runs in three parallel shards (job "tests", split by each file's measured time,
+# vitest.shard-sequencer.ts FastWeightedSequencer): in one job it had grown past the 20-minute limit; every file still
+# runs, in exactly one shard, with the same assertions. The full test tier (all sweeps, > 10 min) runs nightly and on demand: test-full.yml.
 name: CI
 on:
   push:
@@ -27,8 +30,6 @@ jobs:
       - run: npm ci
       - name: Type check
         run: npx tsc --noEmit
-      - name: Tests (fast tier)
-        run: npm run test:fast
       - name: Build v4 (single file)
         run: npx vite build --config vite.v4.config.ts
       - name: Committed site/ - every asset reference resolves
@@ -40,3 +41,24 @@ jobs:
           node scripts/make-site-split.mjs
           node scripts/check-site.mjs
           node scripts/check-fonts.mjs
+  tests:
+    name: tests (fast tier, shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Tests (fast tier)
+        run: npm run test:fast -- --shard=${{ matrix.shard }}/3

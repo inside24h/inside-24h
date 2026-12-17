@@ -18,12 +18,26 @@ const SECONDS: Record<string, number> = {
   // phase P2b ("not video-worthy": every item × cut planned and filmed; an estimate from the fast tier × 24)
   'src/v4/video-worthy.test.ts': 700,
 };
+/** Seconds per file in the fast tier (I24_SWEEP_EVERY > 1, vitest.fast.config.ts; CI run 49890812385, 2026-12-16): its
+ *  sweeps check every 24th item, so its files weigh otherwise (the category matrix and the hooks sweep everything). */
+const FAST_SECONDS: Record<string, number> = {
+  'src/v4/category-matrix.test.ts': 319, 'src/v4/video-hook.test.ts': 205, 'src/v4/video-4b.test.ts': 100, 'src/v4/video-camera.test.ts': 98, 'src/v4/video-story.test.ts': 56,
+  'src/v4/video-endcard.test.ts': 51, 'src/v4/video-4j.test.ts': 48, 'src/v4/video-telemetry.test.ts': 47, 'src/v4/video-retention.test.ts': 46, 'src/v4/video-4k.test.ts': 45,
+  'src/v4/video-narration.test.ts': 44, 'src/v4/video-variety.test.ts': 43, 'src/v4/tts-normalize.test.ts': 43, 'src/v4/video-sameness.test.ts': 34, 'src/v4/video-4l.test.ts': 34,
+  'src/v4/video-worthy.test.ts': 32, 'src/v4/video-segments.test.ts': 27, 'src/v4/video-p2b.test.ts': 27, 'src/v4/video-captions.test.ts': 25, 'src/v4/video-pins.test.ts': 14,
+  'src/v4/variants.test.ts': 13, 'src/v4/verdict.test.ts': 10, 'src/v4/text-audit.test.ts': 10, 'src/science/fuzz.test.ts': 9, 'src/v4/video-arc.test.ts': 8,
+  'src/v4/story/class-stats.gen.test.ts': 8, 'src/v4/short-middle.test.ts': 7, 'src/v4/video-compare-end.test.ts': 6, 'src/v4/story/compliance.test.ts': 6,
+  'src/v4/story/versus-curated.test.ts': 5, 'src/science/fuzzMeals.test.ts': 5, 'src/v4/deeplink.test.ts': 4,
+  // phase P4 (an estimate until a CI run refreshes it)
+  'src/v4/video-p4.test.ts': 20,
+};
 const DEFAULT_S = 3;
 
 const rel = (spec: TestSpecification, root: string) => spec.moduleId.replace(/\\/g, '/').slice(root.replace(/\\/g, '/').length).replace(/^\/+/, '');
 
 export class WeightedSequencer extends BaseSequencer {
-  private weight(spec: TestSpecification) { return SECONDS[rel(spec, this.ctx.config.root)] ?? DEFAULT_S; }
+  protected table: Record<string, number> = SECONDS;
+  private weight(spec: TestSpecification) { return this.table[rel(spec, this.ctx.config.root)] ?? DEFAULT_S; }
 
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { index, count } = this.ctx.config.shard!;
@@ -41,4 +55,9 @@ export class WeightedSequencer extends BaseSequencer {
   async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
     return [...files].sort((a, b) => this.weight(b) - this.weight(a));
   }
+}
+
+/** The fast tier's split (vitest.fast.config.ts; CI "check" runs it in parallel shards, `--shard=k/n`): its own weights. */
+export class FastWeightedSequencer extends WeightedSequencer {
+  protected table: Record<string, number> = FAST_SECONDS;
 }
