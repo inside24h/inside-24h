@@ -23,7 +23,7 @@ import { axisWinner } from './story/versus';
 /** Phase P2: a lull's title when it shows the live curve's value (no number of the story was left for it). */
 export const LIVE_TITLE = 'Right now';
 import { BAC_LULL_TITLE, bacTrendAt, bacPlain, cardNamed, DEFAULT_BAC_BODY, dominantAt, placeOfCard, SEG_FOCUS_V, inText, mainGauge, presentAt, sugarPlain, TG_GAUGE, SUGAR_CLAIM, sugarClaimTrue, takenUpAt, urinePeak, whereCard, whereGauge, type BuiltLike } from './video-body';
-import { perceivedRuns, quietFrame, REGION, regionMaxS, seenOf } from './video-cam';
+import { beatOrgans, perceivedRuns, quietFrame, REGION, regionMaxS, seenOf } from './video-cam';
 import { holdsAnswer, perceivedOf, sceneOf, teleNumsOf } from './video-telemetry';
 import { at as atMin } from '../science/espressoSim';
 import { ANY_GL } from '../science/alcoholClock';
@@ -914,21 +914,27 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
     const keepsAll = (p: Plan) => had.every((t) => p.pages.some((pg) => pg.text === t)) && p.pages.some((pg) => pg.text === tw0.text);
     const spots = twistSpots(stops1, p0.stops, tw0, fx.seed ?? 0, spine?.answer?.min).slice(0, 4);
     // (then, when each of those still costs a spine moment, the kept moments that take longest to read, anywhere in the
-    // story, still never a turn of it or a safety card)
+    // story, still never a turn of it, a safety card or the camera's own organ moment, "Kidneys")
     const turn = /peak|dip|drop|crash|sleep|bed|gone|highest|lowest/i;
-    const long = stops1.map((s, i) => ({ s, i })).filter(({ s, i }) => s !== tw0 && !s.kind && !s.must && !spots.includes(i) && !turn.test(s.title) && !(s.lines ?? []).some((l) => turn.test(l) || SAFETY.test(l)) && s.min > 0 && s.min < 1440 && p0.stops.includes(s.min) && stops1.filter((x) => x.min === s.min).length === 1)
+    const long = stops1.map((s, i) => ({ s, i })).filter(({ s, i }) => s !== tw0 && !s.kind && !s.must && !spots.includes(i) && !turn.test(s.title) && !(s.lines ?? []).some((l) => turn.test(l) || SAFETY.test(l)) && !(beatOrgans(s.title, null).named && s.title.trim().split(/\s+/).length <= 2) && s.min > 0 && s.min < 1440 && p0.stops.includes(s.min) && stops1.filter((x) => x.min === s.min).length === 1)
       .sort((p, q) => (q.s.lines ?? []).join(' ').length - (p.s.lines ?? []).join(' ').length).slice(0, 3).map(({ i }) => i);
     const swap = (at: number) => { const m = stops1[at].min; return rest.map((s) => (s === stops1[at] ? { ...tw0, min: m } : s)); };
     // (and last, the twist in the best spot with one more weak moment left out, its time for the spine's own)
     const both = spots.length ? [...spots.slice(1), ...long].slice(0, 3).map((k) => swap(spots[0]).filter((s) => s !== stops1[k])) : [];
     const tries = [...spots.map(swap), stops1, ...long.map(swap), ...both];
-    let first: { ss: StopIn[]; p: Plan } | undefined;
+    // (best: a layout that also keeps every other moment the cut keeps without the twist, the twist only in the place of the
+    // one it stands in for and no card the cut did not show; else one that keeps the spine's own; else the first)
+    const keepsEvery = (p: Plan, ss: StopIn[]) => keepsAll(p) && p0.stops.every((m) => !ss.some((x) => x.min === m && x.kind !== 'twist') || p.stops.includes(m))
+      && p.pages.every((pg) => pg.text === tw0.text || p0.pages.some((q) => q.text === pg.text));
+    let first: { ss: StopIn[]; p: Plan } | undefined, spineOk: { ss: StopIn[]; p: Plan } | undefined, every: { ss: StopIn[]; p: Plan } | undefined;
     for (const ss of tries) {
       const p = planVideo(ss, cut, uFromMinutes, minutesFromU, fxp);
       first ??= { ss, p };
-      if (keepsAll(p)) { first = { ss, p }; break; }
+      if (keepsEvery(p, ss)) { every = { ss, p }; break; }
+      if (!spineOk && keepsAll(p)) spineOk = { ss, p };
     }
-    stops1 = first!.ss; planTw = first!.p;
+    const pick = every ?? spineOk ?? first!;
+    stops1 = pick.ss; planTw = pick.p;
   }
   let plan = planTw ?? planVideo(stops1, cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);
   // (phase P2b, M1/M11: a Short that left out its reveal, the answer at its moment, for its 30 s: its cards are read at the

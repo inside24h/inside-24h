@@ -408,9 +408,9 @@ function twistOnce(parts: Part[], profile: Profile, overMin: number, x: Analysis
   }
   if (curve === 'glucose' || curve === 'caffeine') {
     const { a, b } = runs({ portion: 1 }, { portion: 0.5 }), pa = a.sugarPeak ?? 0, pb = b.sugarPeak ?? 0, d = pb - pa, p = pctOf(d, pa);
-    // (never "100% less rise": a half that barely rises at all is no smaller rise; the gut twist says it then)
-    if (pa >= 0.3 && p >= 10 && p <= 90 && d < 0) {
-      const line = pick([`Half as much: a ${p}% smaller rise.`, `Half the portion: ${p}% less rise.`, `Have half: blood sugar climbs ${p}% less.`, `Half the serving: a ${p}% smaller spike.`, `Half as much: blood sugar ${p}% lower.`, `Just half: the sugar spike ${p}% smaller.`, `Half the portion: a ${p}% gentler climb.`, `Have half: the climb is ${p}% gentler.`, `Half as much: a ${p}% lower glucose high.`, `Just half: a ${p}% gentler glucose curve.`, `Have half: glucose climbs ${p}% less.`, `Just half: the curve tops out ${p}% lower.`, `Just half: a ${p}% flatter curve.`, `Half the serving: ${p}% less of a surge.`]);
+    // (never "100% less rise": a half that barely rises at all says "over 90%")
+    if (pa >= 0.3 && p >= 10 && d < 0) {
+      const line = p > 90 ? pick([`Half as much: over 90% less rise.`, `Half the portion: over 90% less rise.`]) : pick([`Half as much: a ${p}% smaller rise.`, `Half the portion: ${p}% less rise.`, `Have half: blood sugar climbs ${p}% less.`, `Half the serving: a ${p}% smaller spike.`, `Half as much: blood sugar ${p}% lower.`, `Just half: the sugar spike ${p}% smaller.`, `Half the portion: a ${p}% gentler climb.`, `Have half: the climb is ${p}% gentler.`, `Half as much: a ${p}% lower glucose high.`, `Have half: glucose climbs ${p}% less.`, `Just half: a ${p}% flatter curve.`, `Half the serving: ${p}% less of a surge.`]);
       return ghost('portion', 'portion', 'glucose', 'All of it vs. half', 'All of it', 'Half', line, num('portion', d, 'mmol/L', `the rise about ${p}% smaller`, LEVERS.portion.grade, LEVERS.portion.sources), a, b, 'Estimate · people differ about ±40%');
     }
   }
