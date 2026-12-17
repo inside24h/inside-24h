@@ -377,8 +377,8 @@ export function videoTwistOf(parts: Part[], profile: Profile, overMin = 0, x0?: 
     const at = 480, va = curveOf(a, 'caffeine')[at], vb = curveOf(b, 'caffeine')[at], d = Math.round(vb) - Math.round(va);
     if (Math.abs(d) >= 2) {
       const slow = m1 === 2, hA = Math.round(caffeineHalfLifeH(applyLevers(inp, { metabolism: m0 }).profile) * 10) / 10, hB = Math.round(caffeineHalfLifeH(applyLevers(inp, { metabolism: m1 }).profile) * 10) / 10;
-      const line = slow ? pick([`Cleared slowly: ${d} mg more left 8 h later.`, `Slow clearance: ${d} mg more after 8 h.`])
-        : pick([`Cleared fast: ${-d} mg less left 8 h later.`, `Fast clearance: ${-d} mg less after 8 h.`]);
+      const line = slow ? pick([`Cleared slowly: ${d} mg more after 8 h.`, `Slow clearance: ${d} mg more after 8 h.`])
+        : pick([`Cleared fast: ${-d} mg less after 8 h.`, `Fast clearance: ${-d} mg less after 8 h.`]);
       return ghost('metabolism', 'metabolism', 'caffeine', `Half-life ${hA} h vs. ${hB} h`, `${METABOLISM[m0].word} · ${hA} h`, `${METABOLISM[m1].word} · ${hB} h`, line,
         num('metabolism', d, 'mg', `${d >= 0 ? '+' : ''}${d} mg 8 h later`, LEVERS.metabolism.grade, LEVERS.metabolism.sources), a, b, 'Estimate · how fast a body clears caffeine varies');
     }

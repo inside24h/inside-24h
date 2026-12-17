@@ -159,7 +159,9 @@ function chooseGuess0(a: GuessSide, b: GuessSide, opts: { bedMin?: number } = {}
   const fair = (x: number, y: number) => sameSize || (x - y) * (x / ga0 - y / gb0) > 0;
   const sizes = !sameSize && a.portion && b.portion ? ` (${a.portion} vs ${b.portion})` : '';
   const per100u = /\bml\b/.test(a.portion ?? '') && /\bml\b/.test(b.portion ?? '') ? 'ml' : 'g', per100 = (g: number, of: number) => Math.round((1000 * g) / Math.max(1, of)) / 10;
-  if (!anyAlcohol && sa >= 3 && sb >= 3 && Math.abs(sa - sb) >= 3 && Math.abs(sa - sb) >= 0.1 * Math.max(sa, sb) && fair(sa, sb)) {
+  // (phase P4: servings of another size are asked per 100 ml or g: those values must be clearly apart too, never 10.2 vs 10 g)
+  const p100apart = sameSize || (ga0 > 0 && gb0 > 0 && Math.abs(per100(sa, ga0) - per100(sb, gb0)) >= Math.max(0.5, TIE_SHARE * Math.max(per100(sa, ga0), per100(sb, gb0))));
+  if (!anyAlcohol && sa >= 3 && sb >= 3 && Math.abs(sa - sb) >= 3 && Math.abs(sa - sb) >= 0.1 * Math.max(sa, sb) && fair(sa, sb) && p100apart) {
     const w = (sa > sb ? 0 : 1) as 0 | 1, top = (s: GuessSide) => { const c = s.sugar; if (!c) return 30; let k = 0; for (let m = 1; m < Math.min(N, c.length); m++) if (c[m] > c[k]) k = m; return k; };
     const flat = Float32Array.from({ length: N }, () => 0);
     // (phase P2b, critique 2026-12-06 M2: "more sugar, left or right?" for 330 ml of cola against 250 ml of juice was no
