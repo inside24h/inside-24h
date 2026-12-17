@@ -545,7 +545,9 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     const t = hit !== undefined ? hit + IMPACT_POST_S + 0.1 : sp.t0 + CARD_LEAD_S, late = hit !== undefined ? 99 : CARD_DELAY_S;
     // (phase P2: a numbered card of the spine gets its "so what" after it, no number of its own, never a "Boom.")
     const sw = !cmp && sp.a ? n.plan.spine?.lines[sp.a]?.soWhat : undefined;
-    if (sw && sp.t1 - sp.t0 >= 3.4) cands.push({ id: 'seg', t: Math.max(t, sp.t0 + 2.4, sp.t1 - 1.0), until: nx ? nx.t0 - GAP_S : sp.t1 + 0.3, delay: 99, options: [sw], source: '' }); // (it may run on after its card: it says no number)
+    // (phase P4: a twist's "so what" right after its card is read: its card holds long, so no silence opens after it)
+    const swTwist = !!sw && n.plan.spine?.lines[sp.a]?.kind === 'twist';
+    if (sw && sp.t1 - sp.t0 >= 3.4) cands.push({ id: 'seg', t: swTwist ? Math.max(t + speakS(sp.a) + 0.3, sp.t0 + 2.4) : Math.max(t, sp.t0 + 2.4, sp.t1 - 1.0), until: nx ? nx.t0 - GAP_S : sp.t1 + 0.3, delay: 99, options: [sw], source: '' }); // (it may run on after its card: it says no number)
     // a long moment gets a short beat after its card
     else if (sp.t1 - sp.t0 >= BEAT_MIN_SPAN_S) cands.push({ id: 'beat', t: Math.max(t, sp.t0 + 3.2), until: sp.t1 - 0.2, delay: 99, options: beats(`${sp.title} ${sp.a} ${sp.b}`), source: '' });
     // v21: a stretch with no card after this one (the bodies just move on) gets a short beat, not silence
@@ -589,7 +591,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       // v23: the payoff, timed from the first sip ("From your first sip, the alcohol is gone after about 1–4 hours."); a
       // card before the peak in the present tense, tied to the screen ("Watch: half leaves your stomach …"), twice at most
       const pay = CLEAR_TIME.test(sp.a) && !/first (?:sip|bite)/i.test(sp.a) ? said.map((x) => `${n.solid ? 'From your first bite' : 'From your first sip'}, ${lc1(x)}`) : [];
-      const rise = !pay.length && i > 0 && nRise < 2 && peak !== undefined && sp.t0 < peak && PRESENT.test(sp.a) && !VAGUE.test(sp.a) && !/^(?:Right now|Watch|Look)\b/i.test(sp.a) ? said.map((x) => `${pick(RISE, s, 10 + nRise)}${lc1(x)}`) : [];
+      const rise = !pay.length && i > 0 && nRise < 2 && peak !== undefined && sp.t0 < peak && PRESENT.test(sp.a) && !VAGUE.test(sp.a) && !/^(?:Right now|Watch|Look)\b/i.test(sp.a) && !/\?/.test(sp.a) /* (phase P4: never 'Look, which body are you?') */ ? said.map((x) => `${pick(RISE, s, 10 + nRise)}${lc1(x)}`) : [];
       if (rise.length) nRise++;
       // v23b: a state line says when ("5 hours in, about three quarters of the caffeine remains.")
       const wl = unanchored(sp.a) ? whenLead(sp.title, sp.stop) : '';

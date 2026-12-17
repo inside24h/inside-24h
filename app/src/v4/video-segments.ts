@@ -186,9 +186,9 @@ export interface SpineTwist { kind: 'ghost' | 'bodies'; key: string; line: strin
 /** Phase P4: what a twist means, said by the voice after its card (no number of its own: the card's number may be one
  *  the video said before, which the voice never says twice), by the twist's key. */
 export const TWIST_SO_WHAT: Record<string, string> = {
-  'twist.portion': 'The amount sets the size of the curve.', 'twist.portionGut': 'Less food, less work for your gut.',
-  'twist.metabolism': 'Bodies clear caffeine at different speeds.', 'twist.withMeal': 'Food in the stomach slows the alcohol down.',
-  'twist.pace': 'Slower sips give the liver more time.', 'twist.bodies': 'The same drink, a different peak in each body.',
+  'twist.portion': 'Less food, a smaller curve.', 'twist.portionGut': 'Less food, less work.',
+  'twist.metabolism': 'Bodies clear caffeine differently.', 'twist.withMeal': 'Food slows the alcohol down.',
+  'twist.pace': 'Slower sips, a gentler peak.', 'twist.bodies': 'Each body peaks differently.',
 };
 /** Phase P4: the kicker over the twist's card. */
 export const TWIST_TITLE: Record<SpineTwist['kind'], string> = { ghost: 'What if', bodies: 'Three bodies' };
