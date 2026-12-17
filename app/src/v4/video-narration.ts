@@ -819,6 +819,15 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     const twShort = !text && !cmp && twistL.length && !out.some((o) => o.id === 'twist') && peak !== undefined && t > peak + IMPACT_POST_S && t < outro - 1
       ? twistFacts.find((x) => twNew(x) && (fits(x) || revary(x, t, () => fits(x)))) : undefined;
     if (twShort) { out.splice(i + 1, 0, { id: 'twist', t, slotS: slot, text: shownText(twShort), say: speakable(twShort), source: twShort }); guard++; continue; }
+    // (phase P4, full tier: red vs white wine, long, left 3.1 s silent after "Were you right?": every fact left was 0.15 s
+    // too long for the pause after the usual breath; a pause that would stay silent over 3 s takes one with a shorter breath)
+    if (!text && nx - e > 2.9) {
+      const t2 = e + 0.1, slot2 = Math.min(clearSlot(t2, nx - GAP_S), nx - GAP_S - t2);
+      const x2 = slot2 > slot ? beats().find((x) => qtyOf(x).length > 0 && speakS(x) <= slot2 && shownAt(x, t2) && fresh(out, x, t2, nameWords) && !(t2 < revealOf(x)) && !prevBeat.includes(shownText(x))
+        && !(!cmp && saysAgain(x, out)) && !(/\bdriv/i.test(x) && out.some((o) => /\bdriv/i.test(o.text))) && !out.some((o) => o.id !== 'hook' && repeats(x, o.text)) && wordsOf(x) <= SLOT_WORDS.beat
+        && !qtyOf(x).every((v) => out.some((o) => qtyOf(o.text).includes(v)))) : undefined;
+      if (x2) { out.splice(i + 1, 0, { id: 'beat', t: t2, slotS: slot2, text: shownText(x2), say: speakable(x2), source: x2 }); guard++; continue; }
+    }
     if (!text) continue;
     if (!beats().includes(text) || out.some((o) => o.t < t && qtyOf(o.text).some((v) => qtyOf(text).includes(v)))) recalled++;
     const nums = qtyOf(text);
