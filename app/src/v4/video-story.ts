@@ -926,14 +926,20 @@ export function singlePlan(stops: StopIn[], cut: Cut, fx: PlanFx, chapters?: { m
     // one it stands in for and no card the cut did not show; else one that keeps the spine's own; else the first)
     const keepsEvery = (p: Plan, ss: StopIn[]) => keepsAll(p) && p0.stops.every((m) => !ss.some((x) => x.min === m && x.kind !== 'twist') || p.stops.includes(m))
       && p.pages.every((pg) => pg.text === tw0.text || p0.pages.some((q) => q.text === pg.text));
-    let first: { ss: StopIn[]; p: Plan } | undefined, spineOk: { ss: StopIn[]; p: Plan } | undefined, every: { ss: StopIn[]; p: Plan } | undefined;
+    // (phase P4, full tier "region cap" 9.1 s on the stomach in a Reel: a twist in the place of the moment right after the
+    // first bite carried the stomach's stay on; a spot whose layout keeps every stay under its cap goes first, as the
+    // viewer perceives the stays, video-cam perceivedRuns, with the margin the lulls below are planned with)
+    const capOk = (p: Plan) => !perceive || perceivedRuns(p.frames.filter((f) => f.phase === 'main').map((f) => ({ t: f.t, rs: seen(f) }))).every((r) => r.s <= regionMaxS(p.seconds) - 0.3);
+    let first: { ss: StopIn[]; p: Plan } | undefined, spineOk: { ss: StopIn[]; p: Plan } | undefined, every: { ss: StopIn[]; p: Plan } | undefined, everyOver: { ss: StopIn[]; p: Plan } | undefined, spineCap: { ss: StopIn[]; p: Plan } | undefined;
     for (const ss of tries) {
       const p = planVideo(ss, cut, uFromMinutes, minutesFromU, fxp);
       first ??= { ss, p };
-      if (keepsEvery(p, ss)) { every = { ss, p }; break; }
+      if (keepsEvery(p, ss)) { if (capOk(p)) { every = { ss, p }; break; } everyOver ??= { ss, p }; }
       if (!spineOk && keepsAll(p)) spineOk = { ss, p };
+      if (!spineCap && keepsAll(p) && capOk(p)) spineCap = { ss, p };
     }
-    const pick = every ?? spineOk ?? first!;
+    // (a layout over the cap only where none keeps the spine's own moments under it: a weak moment left out costs less)
+    const pick = every ?? spineCap ?? everyOver ?? spineOk ?? first!;
     stops1 = pick.ss; planTw = pick.p;
   }
   let plan = planTw ?? planVideo(stops1, cut, uFromMinutes, minutesFromU, perceive ? { ...fx1, perceive } : fx1);

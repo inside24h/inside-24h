@@ -273,10 +273,8 @@ export const PIPE_TO = [0.7, 0.8, 0.86, 0.92, 1] as const;
 export const PIPE_HEAD_S = 0.36;
 export const SAFETY_CARD = /breath test|(?:^|[^a-z])drive(?![a-z])|masks drowsiness/i; // (phase P2b: the caffeine-with-alcohol warning is about the whole person too)
 /** Phase P2: the v5 spine's action ("Try this") and what it means for you ("For a 70 kg adult", video-segments
- *  spineStops) are about the whole person, no organ: their cards are quiet, the camera shows the whole body. Phase P4:
- *  so is the twist (video-segments TWIST_TITLE), a curve of the whole day or three bodies in the panel's place; at the
- *  moment it stands in for it kept no organ's stay going (full tier "region cap", 9.1 s on the stomach in a Reel). */
-export const SPINE_TITLE = /^(?:Try this|Good to know|For an? \d+ kg [a-z]+|What if|Three bodies)$/; // (the number keeps its moment's organ: same-class videos are not filmed alike)
+ *  spineStops) are about the whole person, no organ: their cards are quiet, the camera shows the whole body. */
+export const SPINE_TITLE = /^(?:Try this|Good to know|For an? \d+ kg [a-z]+)$/; // (the number keeps its moment's organ: same-class videos are not filmed alike)
 /** Phase P2b: an answer about the whole person ("Alcohol gone; 38 mg caffeine: still in you.") and the one
  *  action said with it ("Have half: 9 g of alcohol.", a Short with alcohol and caffeine): quiet too, the whole body. */
 export const ANSWER_TITLE = /^The answer: [ABC]$/i;
