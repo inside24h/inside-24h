@@ -247,7 +247,7 @@ function chooseGuess0(a: GuessSide, b: GuessSide, opts: { bedMin?: number } = {}
     const word = nut.k, unit = word === 'sodium' ? 'mg' : 'g', q = sameSize ? `Guess: which has more ${word}?` : `Guess: which has more ${word} per 100 g?`, u = sameSize ? `${unit} of ${word}` : `${unit} per 100 g`;
     const gq = ask('nutrient', q, nut.x, nut.y, u, `More ${word}`, word === 'sodium' ? 20 : word === 'sugar' ? 0.5 : 1, 90);
     const f = (v: number) => (unit === 'g' && v < 10 ? String(Math.round(v * 10) / 10) : String(Math.round(v))), [w0, w1] = gq.winner ? [nut.y, nut.x] : [nut.x, nut.y];
-    return { ...gq, answer2: `${f(w0)} ${unit} vs ${f(w1)} ${unit} of ${word}${sameSize ? '' : ' per 100 g'}.` };
+    return { ...gq, answer2: unit === 'mg' ? `${f(w0)} vs ${f(w1)} mg of ${word}${sameSize ? '' : ' per 100 g'}.` : `${f(w0)} ${unit} vs ${f(w1)} ${unit} of ${word}${sameSize ? '' : ' per 100 g'}.` };
   }
   return null;
 }
