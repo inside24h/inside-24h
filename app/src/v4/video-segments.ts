@@ -956,6 +956,14 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   const gn = sp.guess && !sp.nums.some((n) => n.key === sp.guess!.key) ? guessNumber(c, sp.guess.key) : undefined;
   const b = new Budget(gn ? [{ key: gn.key, value: gn.value, unit: gn.unit, ...(gn.range ? { range: gn.range } : {}) }, ...sp.nums] : sp.nums, reserved);
   for (const [k, n] of Object.entries(sp.fixed)) b.uses.set(k, Math.max(n, b.uses.get(k) ?? 0));
+  // (phase P4: the twist's visual, kept in every medium and long cut, is a visual of every story number its words read as,
+  // video-telemetry density5: its small print "people differ about ±40%", its legend; one that reads as the day's 40% of
+  // fiber leaves that number room for one card only, so no card picked before the twist makes it a third)
+  const twVis = c.cut !== 'short' && c.twist ? [c.twist.title, c.twist.fromText, c.twist.toText, c.twist.note, ...(c.twist.bodies ?? []).map((r) => r.label)].join(' ') : '';
+  if (twVis) b.count(b.keysOf(twVis));
+  // (and so is its card, where every wording of it says that number, "Half the portion: a 40% gentler climb.")
+  const twCard = twVis && c.twist ? (c.twist.alts ?? [c.twist.line]).map((l) => b.keysOf(l)).reduce((p, q) => p.filter((k) => q.includes(k))) : [];
+  if (twCard.length) b.count(twCard);
   const lines: Spine['lines'] = {};
   const safety = (l: string) => SAFETY.test(l);
   // 1) the stops' own cards, in time order: numbered where generic, within the budget
@@ -1166,8 +1174,15 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
   const twAll = twLines.length ? twLines.map((l) => new Set(wordsIn(l))).reduce((p, q) => new Set([...p].filter((w) => q.has(w)))) : new Set<string>();
   // (a word said twice elsewhere would come a third time)
   const twScore = (l: string, said: Map<string, number> = saidElse) => wordsIn(l).filter((w) => !twAll.has(w)).filter((w) => (said.get(w) ?? 0) >= 2).length; // (only a word said twice already counts: else the seed's own wording, so two foods of a class are worded apart)
-  const tw = tw0 && twLines.length ? { ...tw0, line: twLines.reduce((p, l) => (twScore(l) < twScore(p) ? l : p)) } : tw0;
+  // (a number on the twist's card that reads as one of the story's, "a 40% gentler climb" beside the day's 40% of fiber,
+  // is a visual of that number: a wording whose numbers have room goes first, as the budget has it)
+  const twFits = (l: string) => b.keysOf(l).every((k) => b.left(k) >= 1), twFit = twLines.filter(twFits);
+  const twPick = twFit.length ? twFit : twLines;
+  const tw = tw0 && twPick.length ? { ...tw0, line: twPick.reduce((p, l) => (twScore(l) < twScore(p) ? l : p)) } : tw0;
   if (tw && okCard(tw.line) && !lines[tw.line] && !heads.some((h) => nearSame(tw.line, h))) {
+    // (its card is a visual of every story number its words read as, video-telemetry density5: counted, so no later card
+    // makes one of them a third; its visual is counted from the start, twVis)
+    b.count(b.keysOf(tw.line).filter((k) => !twCard.includes(k)));
     const texts = [tw.line, tw.delta.text, ...(tw.bodies ?? []).map((r) => r.text)];
     const spoils = !!(g && ans) && texts.some((l) => spoilsAnswer(l, ans!, g!.key));
     // (at about 70 % of the story's moments as they stand now, the spine's own among them; a minute after that moment)

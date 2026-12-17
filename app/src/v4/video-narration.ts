@@ -330,6 +330,9 @@ const VARY: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   // card still reads its hour; about as long, so no silence opens after it)
   [/\bBlood fat is highest \d+(?:\.\d+)? (?:h|hours?) after eating\b/g, 'Blood fat is at its highest right about now'],
   [/\bBlood sugar peaks \d+ (?:h|hours?)(?: (?:and )?\d+ (?:min|minutes))? in\b/g, 'Blood sugar is at its peak right about now'],
+  // (phase P4, full tier "hour" a third time in 15 s in a comparison, "Tiramisu: caffeine peaks 3 hours 15 minutes in.":
+  // a side's card is said after its name, its first word in lower case)
+  [/\b([Cc])affeine peaks \d+ (?:h|hours?)(?: (?:and )?\d+ (?:min|minutes))? in\b/g, '$1affeine is at its peak right about now'],
   // (phase P2b, full tier: the stomach's "half" and "almost all" cards both said this way read as one line said twice,
   // "In your stomach: ... moved on by this point.": the place word goes with the hour, the scene shows the stomach)
   [/(?:\bIn your stomach: )?\b(almost all|half) has moved on (?:by|after) \d+(?:\.\d+)? (?:h|hours)\b/gi, '$1 has moved on by this point'],
