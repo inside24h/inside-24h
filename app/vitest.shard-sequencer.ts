@@ -6,19 +6,21 @@
 // shards drift apart (nothing breaks if it is stale).
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
-/** Seconds per file on a CI runner (Tests (full) run 43953188042, 2026-11-16, phase 4i; relative sizes are what count). */
+/** Seconds per file on a CI runner (Tests (full) run 50326435001, 2026-12-18, phase P4 close-out; files that did not
+ *  finish there: run 50276350654; relative sizes are what count). */
 const SECONDS: Record<string, number> = {
-  'src/v4/text-audit.test.ts': 806, 'src/v4/video-telemetry.test.ts': 561, 'src/v4/video-retention.test.ts': 449, 'src/v4/tts-normalize.test.ts': 430,
-  'src/v4/video-variety.test.ts': 407, 'src/v4/video-narration.test.ts': 369, 'src/v4/video-4b.test.ts': 337, 'src/v4/video-camera.test.ts': 282,
-  'src/v4/video-endcard.test.ts': 252, 'src/v4/video-compare-end.test.ts': 187, 'src/v4/video-captions.test.ts': 164, 'src/v4/video-sameness.test.ts': 132,
-  'src/v4/category-matrix.test.ts': 81, 'src/v4/video-story.test.ts': 64, 'src/science/fuzz.test.ts': 48, 'src/v4/video-hook.test.ts': 35,
-  'src/science/fuzzMeals.test.ts': 28, 'src/v4/video-pins.test.ts': 19, 'src/v4/variants.test.ts': 16, 'src/v4/short-middle.test.ts': 5,
-  // phase P5 (estimates from the fast tier × 24, until a CI run refreshes them)
-  'src/v4/story/twists.test.ts': 90, 'src/v4/explore/explore.test.ts': 90,
-  // phase P2b ("not video-worthy": every item × cut planned and filmed; an estimate from the fast tier × 24)
-  'src/v4/video-worthy.test.ts': 700,
-  // phase P4 close-out (every item × hook variant × cut and the comparisons, planned, spoken and filmed: an estimate)
-  'src/v4/voice-said-shown.test.ts': 900,
+  'src/v4/text-audit.test.ts': 2885, 'src/v4/video-endcard.test.ts': 2692, 'src/v4/video-variety.test.ts': 1977, 'src/v4/video-narration.test.ts': 1940,
+  'src/v4/video-4b.test.ts': 1844, 'src/v4/video-retention.test.ts': 1292, 'src/v4/video-segments.test.ts': 1214, 'src/v4/video-telemetry.test.ts': 1212,
+  'src/v4/tts-normalize.test.ts': 1132, 'src/v4/video-camera.test.ts': 914, 'src/v4/video-4j.test.ts': 832, 'src/v4/video-worthy.test.ts': 788,
+  'src/v4/video-sameness.test.ts': 628, 'src/v4/video-captions.test.ts': 538, 'src/v4/category-matrix.test.ts': 492, 'src/v4/video-p2b.test.ts': 470,
+  'src/v4/video-4l.test.ts': 399, 'src/v4/video-hook.test.ts': 358, 'src/v4/video-compare-end.test.ts': 210, 'src/v4/video-p4.test.ts': 123,
+  'src/v4/story/twists.test.ts': 109, 'src/v4/story/compliance.test.ts': 91, 'src/v4/video-4k.test.ts': 83, 'src/science/fuzz.test.ts': 73,
+  'src/v4/video-story.test.ts': 65, 'src/science/fuzzMeals.test.ts': 38, 'src/v4/explore/explore.test.ts': 34, 'src/v4/video-pins.test.ts': 32,
+  'src/v4/variants.test.ts': 16, 'src/v4/story/class-stats.gen.test.ts': 9, 'src/v4/story/sleep-coherence.test.ts': 9, 'src/v4/story/versus-curated.test.ts': 8,
+  'src/v4/verdict.test.ts': 8, 'src/v4/video-arc.test.ts': 7, 'src/v4/short-middle.test.ts': 6,
+  // phase P4 close-out (every item × hook variant × cut and the comparisons, planned, spoken and filmed: an estimate, it
+  // never finished inside a shard's hour)
+  'src/v4/voice-said-shown.test.ts': 2500,
 };
 /** Seconds per file in the fast tier (I24_SWEEP_EVERY > 1, vitest.fast.config.ts; CI run 49890812385, 2026-12-16): its
  *  sweeps check every 24th item, so its files weigh otherwise (the category matrix and the hooks sweep everything). */
