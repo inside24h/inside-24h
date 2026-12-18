@@ -9,6 +9,9 @@
 //   speaks, the card wins);
 // - no duplicate: a line whose words are already on screen (the end card's number) is not captioned.
 import { speakable } from './video-narration';
+/** Phase P4 close-out (full tier, vegetable broth): a caption ends a little before its card leaves, never on the frame the
+ *  card is gone (a frame's time and the card's end differ by a rounding error). */
+const SHOWN_MARGIN_S = 0.01;
 
 export interface CapWord { w: string; t0: number; t1: number }
 export interface CapPage { words: CapWord[]; t0: number; t1: number; lines: string[][]; /** the whole spoken line */ line?: string; /** v20: it reads this card (hidden meanwhile) */ card?: string; side?: 0 | 1 | 2 }
@@ -141,7 +144,7 @@ export function captionTrack(lines: CapLine[], pauses: number[][] = []): CapPage
   const out: CapPage[] = [];
   lines.forEach((l, i) => {
     const nx = lines[i + 1];
-    out.push(...captionPages(wordTimes(l.text, l.t, l.dur, pauses[i] ?? []), Math.min(nx ? nx.t - 0.05 : Infinity, l.shownTill ?? Infinity)).map((p) => ({ ...p, line: l.text, ...(l.card ? { card: l.card, side: l.side } : {}) })));
+    out.push(...captionPages(wordTimes(l.text, l.t, l.dur, pauses[i] ?? []), Math.min(nx ? nx.t - 0.05 : Infinity, (l.shownTill ?? Infinity) - SHOWN_MARGIN_S)).map((p) => ({ ...p, line: l.text, ...(l.card ? { card: l.card, side: l.side } : {}) })));
   });
   return out;
 }

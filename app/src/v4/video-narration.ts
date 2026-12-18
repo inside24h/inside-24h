@@ -528,15 +528,17 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   const shownAt = (x: string, t: number) => t + needS(x) + 1 / FPS <= shownEnd(x, t);
   // (the end of the card a line reads, while it is said: the card counts as on screen as long as its words are said,
   // share.ts, until the next card comes up)
-  const cardEnd = (card: string, t: number) => runEnd(spans, t, (x) => x.a === card || x.b === card || card.split('|').every((c) => c === x.a || c === x.b));
+  // (phase P4 close-out, full tier, apricot nectar vs ginger ale: in a comparison, the card on the side the line reads:
+  // the right's "Blood sugar peaks 25 min in." gave way to the same words fading in on the left)
+  const cardEnd = (card: string, t: number, side?: 0 | 1 | 2) => runEnd(spans, t, (x) => (cmp && side === 0 ? x.a === card : cmp && side === 1 ? x.b === card : x.a === card || x.b === card || card.split('|').every((c) => c === x.a || c === x.b)));
   const reading = (card: string | undefined, x: string) => !!card && card.split('|').every((c) => variants(c).some((v) => x.toLowerCase().includes(v.slice(1).toLowerCase())));
   // (the lines whose numbers come from the cards and the facts: the hook, the climax's banner, the answer, the end frame
   // and the close have their own text on screen)
   const POOLED = new Set<NarrId>(['beat', 'twist', 'setup', 'card', 'tease']);
   const cmpEnd = (n.plan as { cmp5?: { end?: { lines?: { text: string; label?: string; words?: readonly string[] }[] } } }).cmp5?.end?.lines;
   const endNums = cmp && cmpEnd ? new Set(cmpEnd.flatMap((l) => numsIn(`${l.text} ${l.label ?? ''} ${(l.words ?? []).join(' ')}`))) : null;
-  const showsOk = (id: NarrId, card: string | undefined, x: string, t: number, gate = false) => {
-    if (reading(card, x)) { const e = cardEnd(card!, t); return e !== undefined && t + needS(x) + 1 / FPS <= e; }
+  const showsOk = (id: NarrId, card: string | undefined, x: string, t: number, gate = false, side?: 0 | 1 | 2) => {
+    if (reading(card, x)) { const e = cardEnd(card!, t, side); return e !== undefined && t + needS(x) + 1 / FPS <= e; }
     return !(POOLED.has(id) || gate) || !numsIn(x).length || shownAt(x, t);
   };
   const names = n.names ?? ['', ''];
@@ -768,7 +770,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       && !(!c.must && DEDUP.has(c.id) && cands.some((d) => d !== c && d.id === 'card' && !!d.must && d.t > t && d.options.some((y) => repeats(shownText(x), shownText(y)))))
       // (phase P2b, critique M8: in a v5 video a beat, twist or setup from the pool says a number only while a card shows it)
       // (phase P4 close-out: in every video, and a line that reads its card ends while that card is still on)
-      && showsOk(c.id, c.card, x, t, c.gate)
+      && showsOk(c.id, c.card, x, t, c.gate, c.side)
       // (phase P4 close-out: a comparison's close says a number only when its end frame shows it: "Beer (500 ml): 20 g of
       // alcohol." was said over an end frame of words)
       && !(cmp && c.id === 'answer' && endNums && numsIn(x).some((v) => !endNums.has(v)))
@@ -1084,7 +1086,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // (phase P4 close-out: until when what each line says stays on screen, its card while it reads it, else the cards that
   // show its numbers; the real clip must end by then, voice-tts makeVoice / placeClips; a line moved past it is left out)
   for (let i = out.length - 1; i >= 0; i--) {
-    const l = out[i], till = l.card ? cardEnd(l.card, l.t) : POOLED.has(l.id) && numsIn(l.text).length ? shownEnd(l.text, l.t) : undefined;
+    const l = out[i], till = l.card ? cardEnd(l.card, l.t, l.side) : POOLED.has(l.id) && numsIn(l.text).length ? shownEnd(l.text, l.t) : undefined;
     if (till === undefined) continue;
     if (l.t + speakS(l.text) + 1 / FPS > till) { out.splice(i, 1); continue; }
     l.shownTill = till;
