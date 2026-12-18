@@ -820,10 +820,12 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       ? twistFacts.find((x) => twNew(x) && (fits(x) || revary(x, t, () => fits(x)))) : undefined;
     if (twShort) { out.splice(i + 1, 0, { id: 'twist', t, slotS: slot, text: shownText(twShort), say: speakable(twShort), source: twShort }); guard++; continue; }
     // (phase P4, full tier: red vs white wine, long, left 3.1 s silent after "Were you right?": every fact left was 0.15 s
-    // too long for the pause after the usual breath; a pause that would stay silent over 3 s takes one with a shorter breath)
+    // too long for the pause; a pause that would stay silent over 3 s takes one after the least breath, GAP_S, and in a
+    // comparison a side's fact may name its side short, "Right: 15 g of alcohol, total.", as the side facts do)
     if (!text && nx - e > 2.9) {
-      const t2 = e + 0.1, slot2 = Math.min(clearSlot(t2, nx - GAP_S), nx - GAP_S - t2);
-      const x2 = slot2 > slot ? beats().find((x) => qtyOf(x).length > 0 && speakS(x) <= slot2 && shownAt(x, t2) && fresh(out, x, t2, nameWords) && !(t2 < revealOf(x)) && !prevBeat.includes(shownText(x))
+      const t2 = e + GAP_S + 0.01, slot2 = Math.min(clearSlot(t2, nx - GAP_S), nx - GAP_S - t2);
+      const sideShort = (x: string) => (cmp ? names.map((nm, k) => (nm && x.startsWith(`${nm}: `) ? `${k ? 'Right' : 'Left'}: ${x.slice(nm.length + 2)}` : '')).filter(Boolean) : []);
+      const x2 = slot2 > 0.5 ? beats().flatMap((x) => [x, ...sideShort(x)]).find((x) => qtyOf(x).length > 0 && speakS(x) <= slot2 && shownAt(x, t2) && fresh(out, x, t2, nameWords) && !(t2 < revealOf(x)) && !prevBeat.includes(shownText(x))
         && !(!cmp && saysAgain(x, out)) && !(/\bdriv/i.test(x) && out.some((o) => /\bdriv/i.test(o.text))) && !out.some((o) => o.id !== 'hook' && repeats(x, o.text)) && wordsOf(x) <= SLOT_WORDS.beat
         && !qtyOf(x).every((v) => out.some((o) => qtyOf(o.text).includes(v)))) : undefined;
       if (x2) { out.splice(i + 1, 0, { id: 'beat', t: t2, slotS: slot2, text: shownText(x2), say: speakable(x2), source: x2 }); guard++; continue; }
@@ -1055,7 +1057,9 @@ export function lintNarration(lines: NarrLine[], n: NarrIn): NarrIssue[] {
     if (/\s{2,}|\s[,.?!:]|\.\.|\?\.|[,:]$/.test(l.text)) bad('narration grammar', l.text);
     if (/\b(\w+)\s+\1\b/i.test(l.text)) bad('narration grammar', `repeated word: ${l.text}`);
     // v22: a filler is this food's own fact (video-facts), never a generic line
-    if (l.id === 'beat' && ![...(n.facts ?? []), ...(n.lateFacts ?? []), ...(n.arc?.setup ?? []), ...(n.arc?.extra ?? [])].some((f) => [f, ...variants(f)].map(shownText).includes(l.text))) bad('generic filler', l.text);
+    // (a comparison's fact may name its side short, "Right: 15 g of alcohol, total." for "White wine: …": the same fact)
+    const sideFull = (x: string) => (n.kind === 'compare' && n.names?.[0] && n.names?.[1] ? x.replace(/^Left: /, `${n.names[0]}: `).replace(/^Right: /, `${n.names[1]}: `) : x);
+    if (l.id === 'beat' && ![...(n.facts ?? []), ...(n.lateFacts ?? []), ...(n.arc?.setup ?? []), ...(n.arc?.extra ?? [])].some((f) => [f, ...variants(f)].map(shownText).some((y) => y === l.text || y === sideFull(l.text)))) bad('generic filler', l.text);
     // v22: a comparison says both names within its first ~4 s (the hook: both in its first words)
     if (l.id === 'hook' && n.kind === 'compare' && n.names && n.names.every(Boolean) && !bothNamesEarly(l, n.names)) bad('comparison names not said early', `${l.text} (${n.names.join(' / ')})`);
     // v20: a line that reads a card says that card word for word (its caption takes the card's place: one text)
