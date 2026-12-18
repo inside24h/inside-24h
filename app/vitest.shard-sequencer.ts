@@ -17,10 +17,13 @@ const SECONDS: Record<string, number> = {
   'src/v4/story/twists.test.ts': 90, 'src/v4/explore/explore.test.ts': 90,
   // phase P2b ("not video-worthy": every item × cut planned and filmed; an estimate from the fast tier × 24)
   'src/v4/video-worthy.test.ts': 700,
+  // phase P4 close-out (every item × hook variant × cut and the comparisons, planned, spoken and filmed: an estimate)
+  'src/v4/voice-said-shown.test.ts': 900,
 };
 /** Seconds per file in the fast tier (I24_SWEEP_EVERY > 1, vitest.fast.config.ts; CI run 49890812385, 2026-12-16): its
  *  sweeps check every 24th item, so its files weigh otherwise (the category matrix and the hooks sweep everything). */
 const FAST_SECONDS: Record<string, number> = {
+  'src/v4/voice-said-shown.test.ts': 60, // (phase P4 close-out: an estimate)
   'src/v4/category-matrix.test.ts': 319, 'src/v4/video-hook.test.ts': 205, 'src/v4/video-4b.test.ts': 100, 'src/v4/video-camera.test.ts': 98, 'src/v4/video-story.test.ts': 56,
   'src/v4/video-endcard.test.ts': 51, 'src/v4/video-4j.test.ts': 48, 'src/v4/video-telemetry.test.ts': 47, 'src/v4/video-retention.test.ts': 46, 'src/v4/video-4k.test.ts': 45,
   'src/v4/video-narration.test.ts': 44, 'src/v4/video-variety.test.ts': 43, 'src/v4/tts-normalize.test.ts': 43, 'src/v4/video-sameness.test.ts': 34, 'src/v4/video-4l.test.ts': 34,

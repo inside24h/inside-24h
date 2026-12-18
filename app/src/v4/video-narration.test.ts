@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { AUDIT_CUTS, AUDIT_PROFILE, auditCompare, auditItems, auditPairs, auditSingle, compareNarrIn, singleNarrIn } from './text-audit';
 import { HOOK_QUIET_S, IMPACT_PRE_S, IMPACT_POST_S, OVERRUN_S, TAIL_S, lintNarration, narrationFor, numbersOf, placeClips, speakable, wordsOf, type NarrIn } from './video-narration';
-import { mockDur } from './voice-mock.testutil';
+import { mockSpoken } from './voice-mock.testutil';
 import { sweep } from './sweep.testutil';
 
 // (mockDur: voice-mock.testutil.ts, each line's speed fixed by its own text)
@@ -13,8 +13,9 @@ function check(nin: NarrIn, where: string, bad: string[]) {
   for (const i of lintNarration(lines, nin)) bad.push(`${where}: ${i.cls}: ${i.text}`);
   if (!lines.some((l) => l.id === 'hook')) bad.push(`${where}: no hook line`);
   if (!lines.some((l) => l.id === 'answer')) bad.push(`${where}: no end line`);
-  // (as voice-tts makeVoice: a clip a little long for its slot is said again faster, at most 1.2×)
-  const placed = placeClips(lines, lines.map((l) => { const d = mockDur(l.say); return d > l.slotS + OVERRUN_S ? d / Math.min(1.2, d / l.slotS) : d; }), nin.plan.seconds);
+  // (as voice-tts makeVoice: a clip a little long for its slot is said again faster, at most 1.2×; phase P4 close-out:
+  // its slot no longer than what it says stays on screen, mockSpoken)
+  const placed = placeClips(lines, lines.map((l) => mockSpoken(l)), nin.plan.seconds);
   const cues = nin.plan.cues, impacts = cues.filter((c) => c.kind === 'peak' || c.kind === 'verdict').map((c) => c.t);
   const outro = cues.find((c) => c.kind === 'outro')!.t;
   placed.forEach((c, i) => {

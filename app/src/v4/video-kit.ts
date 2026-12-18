@@ -3,7 +3,7 @@
 // loads it as its own chunk after the first screen (AppV4.tsx loadVideoKit: when the page is idle, or at once when
 // Share is tapped) instead of in the first download. Re-exports only: no logic lives here.
 export { narrationFor, questionImpactS } from './video-narration';
-export { arcFor, compareDiffs, compareFacts, factInOf, factLines } from './video-facts';
+export { arcFor, compareDiffs, compareExtras, compareFacts, factInOf, factLines } from './video-facts';
 export { canEncode, captionOf, composeCmpFrame, composeCover, composeFrame, recordCompare, stampFor, record, recordFrames, saveFile, SIZE, VIDEO_COPY, videoSupportHere } from './share';
 export { planVideo } from './video-plan';
 export { teleScene, teleStart, teleStop, sceneOf } from './video-telemetry';

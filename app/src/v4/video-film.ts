@@ -4,7 +4,8 @@
 // lead, video-telemetry sceneOf), with a canvas stand-in instead of WebGL. No GPU, no DOM. The generator (text-audit
 // makeSingle, AppV4 reelPlan) uses it to decide a cut on the REAL honest density, not the plan's estimate; the tests
 // (telemetry.testutil) film every video with it. Part of the video kit (lazy), never of the first download.
-import { drawFrame, type Light, type Overlay } from './share';
+import { captioner, drawFrame, type Light, type Overlay } from './share';
+import type { CapLine } from './video-captions';
 import { after24Of, cafGuessRevealT, gaugesAt } from './video-story';
 import { beatChapter, beatOrgans, camPlanOf, camSeedOf, camStyle, classOf, nextLead, shotOf } from './video-cam';
 import { inText, plainNote, presentAt, SEG_FOCUS_V } from './video-body';
@@ -36,12 +37,16 @@ const LIGHTS: Light[] = [{ icon: '⚡', label: 'Blood sugar', level: 0 }, { icon
 export interface FilmSingleIn {
   x: Analysis; plan: Plan; cut: Cut; hook: { line1: string; line2: string }; name: string; hero?: Overlay['hero']; after24?: Overlay['after24'];
   nums: TeleNum[]; story?: NonNullable<Parameters<typeof teleStart>[0]['story']>;
+  /** phase P4 close-out: the voiceover as placed (video-narration placeClips): its word-by-word captions are drawn over
+   *  the frames as the exporter draws them (share.ts captioner), so the timeline holds what is said, and when */
+  voice?: { lines: CapLine[]; pauses?: number[][] };
 }
 
 /** A single video's timeline, filmed as AppV4 films it (startShare: camPlanOf, cue → shotOf, the lead). */
 // (the last film is kept: the generator films the cut it chooses last, and a test films that same plan next)
 let lastFilm: { plan: Plan; cut: Cut; nums: TeleNum[]; tl: Timeline } | null = null;
 export function filmSingle(f: FilmSingleIn): Timeline {
+  if (f.voice) return filmOnce(f); // (a voiced film is never kept: the generator films without a voice)
   if (lastFilm && lastFilm.plan === f.plan && lastFilm.cut === f.cut && lastFilm.nums.length === f.nums.length) return lastFilm.tl;
   const tl = filmOnce(f);
   lastFilm = { plan: f.plan, cut: f.cut, nums: f.nums, tl };
@@ -55,8 +60,9 @@ function filmOnce(f: FilmSingleIn): Timeline {
   teleStart({ kind: 'single', cut: f.cut, seconds: plan.seconds, fps: FPS, hook, name: f.name, nums: f.nums, ...(f.story ? { story: f.story } : {}) });
   const cafT = cafGuessRevealT(plan); // (as AppV4 recCafT)
   const summary = x.systems.map((s) => { const w = worstMoment(s), l = s.levels[w] as 0 | 1 | 2; return { icon: '•', label: s.label, level: l, unknown: !!s.unknown, note: plainNote(s.key as Parameters<typeof plainNote>[0], l, w, b, inText(w), !!s.unknown) }; }); /* (phase 4l: the end card's lines as AppV4 says them, video-body plainNote) */
+  const caps = captioner(f.voice ?? null, 1080, 1920);
   try {
-    for (const fr of plan.frames) {
+    for (const [i, fr] of plan.frames.entries()) {
       const m = Math.min(1440, fr.m);
       if (fr.m !== leadM) { const segs = b.route?.segs(fr.m); lead = nextLead(lead, presentAt(b, fr.m), (k) => segs?.[k]?.frac ?? 0); leadM = fr.m; }
       const ch = beatChapter(chapters, fr), bo = beatOrgans(fr.title, ch.focus);
@@ -67,7 +73,7 @@ function filmOnce(f: FilmSingleIn): Timeline {
       const ov = { hook, title: f.name, sub: 'Man, 35 · 175 cm · 70 kg', clock: '22:00', step: recChapter.title, caption: fr.cap ?? '', progress: fr.u ?? 0, focus: recChapter.focus,
         lights: LIGHTS, summary, handle: '@inside24h', hero: f.hero, after24: f.after24 ?? after24Of(b, x.glucose !== undefined),
         gauges: gs.map((g) => ({ ...g, at: null })), alcohol: (b.alcoholG ?? 0) > 1, solid: /bite/i.test(chapters[0]?.title ?? '') } as Overlay;
-      drawFrame(ctx, 1080, 1920, SRC, ov, 'reel', fr, plan, null);
+      caps(ctx, i, () => drawFrame(ctx, 1080, 1920, SRC, ov, 'reel', fr, plan, null));
     }
   } catch (e) { teleStop(); throw e; }
   return teleStop()!;

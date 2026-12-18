@@ -23,7 +23,7 @@ import { FPS, readSeconds, type Cut, type Plan, type PlanFx, type StopIn } from 
 import { BEAT_WORDS } from './video-beats';
 import { worstMoment } from './status';
 import { lintNarration, narrationFor, questionImpactS, type NarrIn } from './video-narration';
-import { arcFor, compareDiffs, compareFacts, factInOf, factLines } from './video-facts';
+import { arcFor, compareDiffs, compareExtras, compareFacts, factInOf, factLines } from './video-facts';
 import { seedOf } from './video-hook';
 import { complianceHits } from './story/compliance';
 import { sameAmountOffer, sameAs } from './Compare';
@@ -325,7 +325,7 @@ export const compareNarrIn = (a: Analysis, b: Analysis, cp: ComparePlan): NarrIn
   const an = cmpName(a.label), bn = cmpName(b.label), hook = cp.guess ? cp.guess.question : hookForCompare(an, bn, false).line1;
   return { plan: cp.plan, kind: 'compare', seed: seedOf(`${a.label} vs ${b.label}`), alcohol: [a, b].some((y) => (y.built.alcoholG ?? 0) > 1), guess: !!cp.guess,
     hook: { line1: hook, line2: '' }, names: [an, bn], answer: cp.guess?.answer1,
-    facts: compareFacts(factInOf(a), factInOf(b), [an, bn], seedOf(`${a.label} vs ${b.label}`)), lateFacts: compareDiffs(factInOf(a), factInOf(b), [an, bn], seedOf(`${a.label} vs ${b.label}`)), verdict: cp.verdict };
+    facts: compareFacts(factInOf(a), factInOf(b), [an, bn], seedOf(`${a.label} vs ${b.label}`)), lateFacts: compareDiffs(factInOf(a), factInOf(b), [an, bn], seedOf(`${a.label} vs ${b.label}`)), extras: compareExtras(factInOf(a), factInOf(b), [an, bn], seedOf(`${a.label} vs ${b.label}`)), verdict: cp.verdict };
 };
 
 export interface AuditResult { issues: Issue[]; dump: string[] }

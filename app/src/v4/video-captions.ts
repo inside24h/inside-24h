@@ -12,7 +12,8 @@ import { speakable } from './video-narration';
 
 export interface CapWord { w: string; t0: number; t1: number }
 export interface CapPage { words: CapWord[]; t0: number; t1: number; lines: string[][]; /** the whole spoken line */ line?: string; /** v20: it reads this card (hidden meanwhile) */ card?: string; side?: 0 | 1 | 2 }
-export interface CapLine { text: string; t: number; dur: number; /** v20: the card the line reads (video-narration NarrLine.card) */ card?: string; side?: 0 | 1 | 2 }
+export interface CapLine { text: string; t: number; dur: number; /** v20: the card the line reads (video-narration NarrLine.card) */ card?: string; side?: 0 | 1 | 2;
+  /** phase P4 close-out: until when what it says is on screen (NarrLine.shownTill): its caption never stays longer */ shownTill?: number }
 export interface Box { x0: number; y0: number; x1: number; y1: number; text?: string; deco?: boolean }
 /** A point to keep clear of, with its own clearance (default FOCUS_R: the organ of the moment). */
 export interface Pt { x: number; y: number; r?: number }
@@ -140,7 +141,7 @@ export function captionTrack(lines: CapLine[], pauses: number[][] = []): CapPage
   const out: CapPage[] = [];
   lines.forEach((l, i) => {
     const nx = lines[i + 1];
-    out.push(...captionPages(wordTimes(l.text, l.t, l.dur, pauses[i] ?? []), nx ? nx.t - 0.05 : Infinity).map((p) => ({ ...p, line: l.text, ...(l.card ? { card: l.card, side: l.side } : {}) })));
+    out.push(...captionPages(wordTimes(l.text, l.t, l.dur, pauses[i] ?? []), Math.min(nx ? nx.t - 0.05 : Infinity, l.shownTill ?? Infinity)).map((p) => ({ ...p, line: l.text, ...(l.card ? { card: l.card, side: l.side } : {}) })));
   });
   return out;
 }

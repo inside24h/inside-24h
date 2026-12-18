@@ -65,7 +65,7 @@ const lastSwallow = (f: { r?: number }[]) => f.filter((p) => p.r === SWALLOW_R).
 const frameAt = (plan: Plan, t: number) => plan.frames[Math.max(0, Math.min(plan.frames.length - 1, Math.round(t * FPS)))];
 const linesOf = (nin: Parameters<typeof narrationFor>[0]): CapLine[] => {
   const lines = narrationFor(nin);
-  return placeClips(lines, lines.map((l) => mockDur(l.say)), nin.plan.seconds).map((c) => ({ text: c.line.text, t: c.t, dur: c.dur, card: c.line.card, side: c.line.side }));
+  return placeClips(lines, lines.map((l) => mockDur(l.say)), nin.plan.seconds).map((c) => ({ text: c.line.text, t: c.t, dur: c.dur, card: c.line.card, side: c.line.side, shownTill: c.line.shownTill }));
 };
 
 describe('v19 spoken-word captions (video-captions.ts)', () => {

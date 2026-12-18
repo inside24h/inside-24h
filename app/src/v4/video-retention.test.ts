@@ -5,21 +5,22 @@
 // what the card says, and every cut keeps its length.
 import { describe, expect, it } from 'vitest';
 import { AUDIT_CUTS, AUDIT_PROFILE, auditCompare, auditItems, auditPairs, auditSingle, compareNarrIn, singleNarrIn } from './text-audit';
-import { IMPACT_POST_S, IMPACT_PRE_S, OVERRUN_S, cardSpans, narrationFor, placeClips, type NarrIn } from './video-narration';
-import { mockDur } from './voice-mock.testutil';
+import { IMPACT_POST_S, IMPACT_PRE_S, cardSpans, narrationFor, placeClips, type NarrIn, type NarrLine } from './video-narration';
+import { mockSpoken } from './voice-mock.testutil';
 import { captionTrack, punchTimes, type CapLine } from './video-captions';
 import { LENGTH, type Cut } from './video-plan';
 import { sweep } from './sweep.testutil';
 
 // (mockDur: voice-mock.testutil.ts, each line's speed fixed by its own text)
-/** As voice-tts makeVoice: a clip a little long for its slot is said again faster (at most 1.2×). */
-export const spoken = (say: string, slotS: number) => { const d = mockDur(say); return d > slotS + OVERRUN_S ? d / Math.min(1.2, d / slotS) : d; };
+/** As voice-tts makeVoice: a clip a little long for its slot is said again faster (at most 1.2×); phase P4 close-out: its
+ *  slot no longer than what it says stays on screen (voice-mock mockSpoken). */
+export const spoken = (l: NarrLine) => mockSpoken(l);
 
 /** The retention numbers of one video: voice coverage, the longest silence (not counting the hush before an impact),
  *  the longest stretch without a visual event, and any line that does not match its card on screen. */
 export function retention(nin: NarrIn) {
   const lines = narrationFor(nin), { seconds, cues } = nin.plan;
-  const placed = placeClips(lines, lines.map((l) => spoken(l.say, l.slotS)), seconds);
+  const placed = placeClips(lines, lines.map((l) => spoken(l)), seconds);
   const impacts = cues.filter((c) => c.kind === 'peak' || c.kind === 'verdict').map((c) => c.t);
   const outro = cues.find((c) => c.kind === 'outro')?.t ?? seconds;
   let voiced = 0, gap = 0, gapAt = 0, prev = 0;
@@ -31,16 +32,18 @@ export function retention(nin: NarrIn) {
   }
   // (the last second or so after the loop line is the hand-over to frame 0)
   if (outro - prev > gap && !hush(prev, outro)) { gap = outro - prev; gapAt = prev; }
-  const capLines: CapLine[] = placed.map((c) => ({ text: c.line.text, t: c.t, dur: c.dur, card: c.line.card, side: c.line.side }));
+  const capLines: CapLine[] = placed.map((c) => ({ text: c.line.text, t: c.t, dur: c.dur, card: c.line.card, side: c.line.side, shownTill: c.line.shownTill }));
   const pages = captionTrack(capLines);
   const punches = punchTimes(pages, impacts, seconds).map((p) => p.t);
   const VIS = new Set(['page', 'micro', 'move', 'stop', 'peak', 'verdict', 'next', 'lights', 'riser', 'surge', 'day', 'outro', 'sip', 'rewind', 'guess', 'race', 'heart', 'night', 'teaser']);
   const ev = [0, ...cues.filter((c) => VIS.has(c.kind)).map((c) => c.t), ...pages.map((p) => p.t0), ...punches, outro].filter((t) => t <= outro).sort((a, b) => a - b);
   let still = 0, stillAt = 0;
   for (let i = 1; i < ev.length; i++) if (ev[i] - ev[i - 1] > still) { still = ev[i] - ev[i - 1]; stillAt = ev[i - 1]; }
-  // what is said is what the card says, while that card is on screen
+  // what is said is what the card says, while that card is on screen (phase P4 close-out: from its first word to its last)
   const spans = nin.plan.frames ? cardSpans(nin.plan.frames) : [];
-  const mismatch = placed.filter((c) => c.line.card && !c.line.card.split('|').every((x) => spans.some((s) => (s.a === x || s.b === x) && s.t0 <= c.t + 0.05 && s.t1 >= c.t)))
+  const on = (x: string, t: number) => spans.find((s) => (s.a === x || s.b === x) && s.t0 <= t + 0.05 && s.t1 >= t);
+  const till = (x: string, t: number) => { let s = on(x, t), e = s?.t1 ?? -Infinity; while (s && (s = spans.find((q) => (q.a === x || q.b === x) && Math.abs(q.t0 - s!.t1) < 0.1))) e = s.t1; return e; };
+  const mismatch = placed.filter((c) => c.line.card && !c.line.card.split('|').every((x) => c.t + c.dur <= till(x, c.t)))
     .map((c) => `${c.t.toFixed(1)} ${c.line.text}`);
   return { cov: voiced / seconds, gap, gapAt, still, stillAt, mismatch, seconds, lines: placed.length, punches: punches.length };
 }

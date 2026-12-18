@@ -41,7 +41,7 @@ import { captionOf } from './caption-text'; // (the calm bar needs it on the fir
 // is tapped (loadVideoKit below), not in the first download. These bindings keep their old names, so the code below
 // reads as before; whatever renders before the kit is there checks `kitReady` first.
 type VideoKit = typeof import('./video-kit');
-let narrationFor!: VideoKit['narrationFor'], arcFor!: VideoKit['arcFor'], compareDiffs!: VideoKit['compareDiffs'], compareFacts!: VideoKit['compareFacts'], factInOf!: VideoKit['factInOf'], factLines!: VideoKit['factLines'];
+let narrationFor!: VideoKit['narrationFor'], arcFor!: VideoKit['arcFor'], compareDiffs!: VideoKit['compareDiffs'], compareExtras!: VideoKit['compareExtras'], compareFacts!: VideoKit['compareFacts'], factInOf!: VideoKit['factInOf'], factLines!: VideoKit['factLines'];
 let canEncode!: VideoKit['canEncode'], composeCmpFrame!: VideoKit['composeCmpFrame'], composeCover!: VideoKit['composeCover'], composeFrame!: VideoKit['composeFrame'], recordCompare!: VideoKit['recordCompare'], stampFor!: VideoKit['stampFor'], record!: VideoKit['record'], recordFrames!: VideoKit['recordFrames'], saveFile!: VideoKit['saveFile'], SIZE!: VideoKit['SIZE'], VIDEO_COPY!: VideoKit['VIDEO_COPY'], videoSupportHere!: VideoKit['videoSupportHere'];
 // (phase 4e: the single video is planned with singlePlan, the same call as the audit)
 let cafGuessRevealT!: VideoKit['cafGuessRevealT'], endCardOf!: VideoKit['endCardOf'], bacPeakText!: VideoKit['bacPeakText'], beatCtx!: VideoKit['beatCtx'], CMP_SHORT!: VideoKit['CMP_SHORT'], CMP_STOPS!: VideoKit['CMP_STOPS'], cmpName!: VideoKit['cmpName'], applyHook!: VideoKit['applyHook'], climaxFx!: VideoKit['climaxFx'], servingAmount!: VideoKit['servingAmount'], comparePlan!: VideoKit['comparePlan'], decafOf!: VideoKit['decafOf'], gaugesAt!: VideoKit['gaugesAt'], payoffMinOf!: VideoKit['payoffMinOf'], plainLatin!: VideoKit['plainLatin'], shortName!: VideoKit['shortName'], singlePlan!: VideoKit['singlePlan'], singleStops!: VideoKit['singleStops'], surgeOf!: VideoKit['surgeOf'], surpriseOf!: VideoKit['surpriseOf'];
@@ -58,7 +58,7 @@ let SPLIT_OPENING!: Shot; // (needs splitPose: set when the kit arrives)
 let kitP: Promise<void> | null = null;
 /** Loads the video engine once (later calls share the same promise; a failed load is tried again next time). */
 const loadVideoKit = (): Promise<void> => (kitP ??= import('./video-kit').then((k) => {
-  ({ narrationFor, arcFor, compareDiffs, compareFacts, factInOf, factLines, canEncode, composeCmpFrame, composeCover, composeFrame, recordCompare, stampFor, record, recordFrames, saveFile, SIZE, VIDEO_COPY, videoSupportHere,
+  ({ narrationFor, arcFor, compareDiffs, compareExtras, compareFacts, factInOf, factLines, canEncode, composeCmpFrame, composeCover, composeFrame, recordCompare, stampFor, record, recordFrames, saveFile, SIZE, VIDEO_COPY, videoSupportHere,
     endCardOf, bacPeakText, beatCtx, CMP_SHORT, CMP_STOPS, cmpName, applyHook, climaxFx, servingAmount, comparePlan, decafOf, gaugesAt, cafGuessRevealT, payoffMinOf, plainLatin, shortName, singlePlan, singleStops, surgeOf, surpriseOf,
     compareHookB, hookB, hookFor, hookForCompare, seedOf, captionFlags, captionsFor, PLATFORM_CUT, PLATFORM_LABEL, PLATFORM_LENGTH, PLATFORMS, ORGAN_AT, project, SIDE_X, splitPose, quietFrame, camSeedOf, beatChapter, beatOrgans, camPlanOf, camStyle, classOf, shotOf, splitShot, splitPlanOf,
     bodyGlowAt, cardNamed, riseOf, inText, isLightDrink, paletteAt, plainNote, plainSugar, SEG_FOCUS_V, whereCard, drawMomentCard, srtOf, teleScene, teleStart, teleStop, sceneOf, servingCard, questionImpactS, spineFor, spineStops, filmSingle, worthyCut } = k);
@@ -932,7 +932,8 @@ export default function AppV4() {
             // (v20: the hook as the video shows it, from this export's own guess; the overlay ref can still hold the last one)
             hook: { line1: gq ? (hookVar === 'B' ? compareHookB(gq.question, cmpName(a.label), cmpName(b.label)) : gq.question) : hookForCompare(cmpName(a.label), cmpName(b.label), false).line1, line2: '' }, names: [cmpName(a.label), cmpName(b.label)], answer: gq?.answer1,
             facts: compareFacts(factInOf(a), factInOf(b), [cmpName(a.label), cmpName(b.label)], seedOf(`${a.label} vs ${b.label}`)),
-            lateFacts: compareDiffs(factInOf(a), factInOf(b), [cmpName(a.label), cmpName(b.label)], seedOf(`${a.label} vs ${b.label}`)), verdict: cp.verdict }) : undefined });
+            lateFacts: compareDiffs(factInOf(a), factInOf(b), [cmpName(a.label), cmpName(b.label)], seedOf(`${a.label} vs ${b.label}`)),
+            extras: compareExtras(factInOf(a), factInOf(b), [cmpName(a.label), cmpName(b.label)], seedOf(`${a.label} vs ${b.label}`)), verdict: cp.verdict }) : undefined });
         if (tele) (window as unknown as { __i24timeline?: unknown }).__i24timeline = teleStop();
         setShare({ state: 'ready', format: 'reel', blob, ext, url: URL.createObjectURL(blob), caption: `${cmpName(a.label)} vs ${cmpName(b.label)}: what happens inside you in 24 hours. ${VIDEO_COPY.ctaCompare} #Inside24h #health #nutrition`,
           captions: captionsFor({ name: `${cmpName(a.label)} vs ${cmpName(b.label)}`, hook: { line1: cmpOverlayRef.current?.hook ?? '', line2: '' }, alcohol: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), sugar: /sugar/i.test(cmpOverlayRef.current?.hook ?? ''), /* (round 16: "which has more sugar?" too) */ caffeine: [a, b].some((x) => x.built.caffeine.doseMg >= 20), compare: { a: cmpName(a.label), b: cmpName(b.label) } }),

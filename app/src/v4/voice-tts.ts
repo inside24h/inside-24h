@@ -5,7 +5,7 @@
 // script, transformers.js' Cache Storage for the model): later videos start at once.
 // Every failure (offline, no WebAssembly, a slow phone, a timeout) returns null: the video is made exactly as before,
 // without the voice.
-import { OVERRUN_S, placeClips, ttsText, type NarrLine } from './video-narration';
+import { MAX_SPEEDUP, maxClipS, placeClips, roomS, ttsText, type NarrLine } from './video-narration';
 import { SAMPLE_RATE } from './video-audio';
 import { pausesOf, type CapLine } from './video-captions';
 import { perfAdd } from './video-perf';
@@ -157,7 +157,8 @@ export async function makeVoice(lines: NarrLine[], seconds: number, onProgress?:
         r = trim(await speak(tts, ttsText(l.say), VOICE_SPEED));
         const d = r.audio.length / r.sampling_rate;
         // a little long for its slot: said a little faster (at most 1.2×), else left out by placeClips
-        if (d > l.slotS + OVERRUN_S) r = trim(await speak(tts, ttsText(l.say), Math.min(1.2, (VOICE_SPEED * d) / l.slotS)));
+        // (phase P4 close-out: its slot is no longer than what it says stays on screen, maxClipS / roomS)
+        if (d > maxClipS(l)) r = trim(await speak(tts, ttsText(l.say), Math.min(MAX_SPEEDUP, (VOICE_SPEED * d) / roomS(l))));
       } catch { r = null; }
       clips.push(r && sane(r) ? r : null);
     }
@@ -179,7 +180,7 @@ export async function makeVoice(lines: NarrLine[], seconds: number, onProgress?:
       const b = ctx.createBuffer(1, c.audio.length, c.sampling_rate); b.getChannelData(0).set(c.audio);
       const s = ctx.createBufferSource(); s.buffer = b; s.connect(hp); s.start(p.t);
       spans.push([p.t, p.t + p.dur]);
-      capLines.push({ text: p.line.text, t: p.t, dur: p.dur, ...(p.line.card ? { card: p.line.card, side: p.line.side } : {}) }); pauses.push(pausesOf(c.audio, c.sampling_rate));
+      capLines.push({ text: p.line.text, t: p.t, dur: p.dur, ...(p.line.card ? { card: p.line.card, side: p.line.side } : {}), ...(p.line.shownTill !== undefined ? { shownTill: p.line.shownTill } : {}) }); pauses.push(pausesOf(c.audio, c.sampling_rate));
     }
     const out = await ctx.startRendering();
     return { data: out.getChannelData(0).slice(), spans, device, said: placed.map((p) => p.line.text), lines: capLines, pauses };

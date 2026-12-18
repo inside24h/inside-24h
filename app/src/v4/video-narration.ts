@@ -37,9 +37,11 @@ export interface NarrLine {
   /** the on-screen text this line's numbers come from (empty when it has none) */ source: string;
   /** v20: the story card this line reads out (word for word): that card steps aside while it is said */ card?: string;
   /** v20, comparison: the side whose card it reads (0 left, 1 right, 2 both) */ side?: 0 | 1 | 2;
+  /** phase P4 close-out: until when what it says is on screen (its card while it reads it; else the cards that show its
+   *  numbers): its voice ends by then (placeClips, with the real clip), its caption is cut there (captionTrack) */ shownTill?: number;
 }
 export interface NarrIn {
-  plan: Pick<Plan, 'seconds' | 'cues' | 'introS' | 'outroS'> & { frames?: readonly (Pick<VFrame, 'phase' | 't' | 'cap' | 'capB' | 'title' | 'titleB' | 'tease'> & { stop?: number })[];
+  plan: Pick<Plan, 'seconds' | 'cues' | 'introS' | 'outroS'> & { frames?: readonly (Pick<VFrame, 'phase' | 't' | 'cap' | 'capB' | 'title' | 'titleB' | 'tease'> & { stop?: number } & Partial<Pick<VFrame, 'beat' | 'next' | 'plateA' | 'capA' | 'gcap' | 'gcapB' | 'gA'>>)[];
     /** phase P2: the v5 spine's cards (their "so what") and its guess (the reveal is said) */ spine?: { lines: Record<string, { soWhat?: string; kind?: string }>; guess: { letter: string; options: string[]; answer: number } | null; revealT: number } };
   kind: 'single' | 'compare';
   seed: number;
@@ -52,6 +54,8 @@ export interface NarrIn {
   /** v21b, single: the food's short name ("Ham sub"): the hook says it first */ name?: string;
   /** v21c: this food's facts as short spoken lines (video-facts.ts; a comparison's name their side): the only fillers */ facts?: string[];
   /** v21c, comparison: its differences as spoken lines, said only after the answer */ lateFacts?: string[];
+  /** phase P4 close-out, comparison: each side's number-free lines of how the body handles it, named ("Cola: caffeine
+   *  blocks the signal that makes you sleepy.", video-facts compareExtras): fillers when no card shows a fact's number */ extras?: string[];
   /** v23, single: the story arc of this food's class (video-facts arcFor): hook, setup, twist, close and loop lines */ arc?: Arc;
   /** v21c, comparison: the end card's verdict ("🏆 Cod wins: no blood sugar peak, 486 fewer kcal.") */ verdict?: string;
 }
@@ -66,6 +70,12 @@ export const speakS = (s: string) => wordsOf(ttsText(speakable(s))) / WPS;
  *  engine's ~0.12 s lead-in and lead-out aside): a pause the planner leaves is judged with it. */
 export const VOICE_MAX_WPS = 3.0;
 export const fastSlack = (s: string) => Math.max(0, speakS(s) * (1 - WPS / VOICE_MAX_WPS) - 0.12);
+/** Phase P4 close-out (real-GPU samples: the voice said "64 mg of caffeine." after its card had left): the slowest the
+ *  engine is assumed to speak (words per second; Kokoro af_heart at VOICE_SPEED 0.92 measured ~2.4-3.4 on the P4
+ *  samples), its lead-in and lead-out (s), and the most a clip too long for its slot is sped up (voice-tts makeVoice). A
+ *  line that says what a card shows is planned so that even this slow voice, sped up, ends while that card is on. */
+export const SLOW_WPS = 2.2, VOICE_LEAD_S = 0.12, MAX_SPEEDUP = 1.2;
+export const slowS = (s: string) => wordsOf(ttsText(speakable(s))) / SLOW_WPS + VOICE_LEAD_S;
 /** Numbers in a text ("+30–50 %" → 30, 50; "0.04" stays "0.04"). */
 export const numbersOf = (s: string) => (clock12(s).match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.').replace(/\.0+$/, ''));
 /** v20: a clock time as Americans say it ("07:00" → "7 AM", "22:30" → "10:30 PM"); numbers compare in this form. */
@@ -274,6 +284,23 @@ export function cardSpans(frames: NonNullable<NarrIn['plan']['frames']>): CardSp
   }
   return out;
 }
+type SpanFrame = NonNullable<NarrIn['plan']['frames']>[number];
+/** Phase P4 close-out: how legibly a frame draws its story card (share.ts drawFrame / drawCmpFrame: the plate fades out
+ *  as a glide starts, twice as fast before the NEXT chip, times the card's own fade-in; a comparison's lull card takes
+ *  the cards' place). The timeline counts a card from 0.5 up (video-telemetry). */
+export function cardAlpha(f: SpanFrame, cmp: boolean): number {
+  if (f.phase !== 'main') return 0;
+  if (cmp && f.beat === 'glide' && !!(f.gcap || f.gcapB) && (f.gA ?? 0) > 0.001) return 0;
+  const plate = f.beat === 'glide' && f.next ? Math.max(0, 2 * (f.plateA ?? 1) - 1) : f.plateA ?? 1;
+  return plate * (f.capA ?? 1);
+}
+/** Phase P4 close-out: the cards while they are legibly on screen (cardSpans counts a card on until the next one, through
+ *  the glide where it has faded out: a line that says a card's number, without reading that card, needs this one). */
+export const shownSpans = (frames: NonNullable<NarrIn['plan']['frames']>, cmp: boolean): CardSpan[] => cardSpans(frames.filter((f) => cardAlpha(f, cmp) >= 0.5));
+/** Phase P4 close-out: the longest a spoken clip of `l` may be (its slot and the overrun, and no longer than what it says
+ *  stays on screen, `shownTill`), and the length a clip too long is sped up to (voice-tts makeVoice, placeClips). */
+export const maxClipS = (l: Pick<NarrLine, 't' | 'slotS' | 'shownTill'>) => Math.min(l.slotS + OVERRUN_S, l.shownTill === undefined ? Infinity : l.shownTill - l.t - 1 / FPS);
+export const roomS = (l: Pick<NarrLine, 't' | 'slotS' | 'shownTill'>) => Math.min(l.slotS, l.shownTill === undefined ? Infinity : l.shownTill - l.t - 1 / FPS);
 /** A card as it is said: the card word for word, its title first when the card leans on it. */
 export function cardSaid(card: string, title: string): string[] {
   const c = card.trim();
@@ -398,8 +425,8 @@ const DEDUP = new Set<NarrId>(['card', 'beat', 'tease']);
 export const saysAgain = (x: string, said: readonly { text: string }[]) => qtyOf(x).some((v) => said.some((o) => qtyOf(o.text).includes(v)));
 export function narrationFor(n0: NarrIn): NarrLine[] {
   // (phase P2b, critique M8: in a v5 single video the voice says a number only with its card, what is said is what is
-  // shown: the pools' facts and the arc's twist with a number of their own are left out)
-  const n = n0, v5 = !!(n0.plan as { spine?: unknown }).spine && n0.kind !== 'compare';
+  // shown: the pools' facts and the arc's twist with a number of their own are left out; phase P4 close-out: every video)
+  const n = n0;
   const { cues, seconds } = n.plan, s = n.seed;
   const at = (k: Cue['kind'], f?: (c: Cue) => boolean) => cues.filter((c) => c.kind === k && (!f || f(c))).map((c) => c.t);
   const impacts = [...at('peak'), ...at('verdict')].sort((a, b) => a - b);
@@ -480,7 +507,34 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // (phase P2b, critique M8: what is said is what is shown: in a v5 single video a line from the pools says a number only
   // while a card on screen shows that number)
   const numsIn = (x: string): string[] => Array.from(x.match(/\d+(?:[.,]\d+)?/g) ?? []);
-  const shownAt = (x: string, t: number) => !v5 || numsIn(x).every((v) => spans.some((sp) => sp.t0 <= t + 0.05 && sp.t1 >= t && numsIn(`${sp.a} ${sp.b ?? ''}`).includes(v)));
+  // (phase P4 close-out, real-GPU samples: a comparison's fact said "129 kcal in total." with no card showing it, and a
+  // single's while its card was fading out: every video now, a line says a number only while a card LEGIBLY shows it,
+  // from its first word to its last, at the slowest voice: `shownEnd` is until when every number of it stays shown)
+  const seen = n.plan.frames ? shownSpans(n.plan.frames, cmp) : [];
+  // (a card stays on while the other side's card changes: the run of back-to-back spans that still show it)
+  const runEnd = (list: CardSpan[], t: number, has: (sp: CardSpan) => boolean) => {
+    let i = list.findIndex((sp) => sp.t0 <= t + 0.05 && sp.t1 >= t && has(sp));
+    if (i < 0) return undefined;
+    while (list[i + 1] && list[i + 1].t0 - list[i].t1 < 0.1 && has(list[i + 1])) i++;
+    return list[i].t1;
+  };
+  const shownEnd = (x: string, t: number) => numsIn(x).reduce((e, v) => Math.min(e, runEnd(seen, t, (sp) => numsIn(`${sp.a} ${sp.b ?? ''}`).includes(v)) ?? -Infinity), Infinity);
+  // (the time a line needs: at WPS for its slot, and at the slowest voice sped up as far as it goes)
+  const needS = (x: string) => Math.max(speakS(x), slowS(x) / MAX_SPEEDUP);
+  const shownAt = (x: string, t: number) => t + needS(x) + 1 / FPS <= shownEnd(x, t);
+  // (the end of the card a line reads, while it is said: the card counts as on screen as long as its words are said,
+  // share.ts, until the next card comes up)
+  const cardEnd = (card: string, t: number) => runEnd(spans, t, (x) => x.a === card || x.b === card || card.split('|').every((c) => c === x.a || c === x.b));
+  const reading = (card: string | undefined, x: string) => !!card && card.split('|').every((c) => variants(c).some((v) => x.toLowerCase().includes(v.slice(1).toLowerCase())));
+  // (the lines whose numbers come from the cards, the facts and the end card's hero said early: the hook, the climax's banner, the answer, the end frame
+  // and the close have their own text on screen)
+  const POOLED = new Set<NarrId>(['beat', 'twist', 'setup', 'card', 'tease', 'payoff']);
+  const cmpEnd = (n.plan as { cmp5?: { end?: { lines?: { text: string; label?: string; words?: readonly string[] }[] } } }).cmp5?.end?.lines;
+  const endNums = cmp && cmpEnd ? new Set(cmpEnd.flatMap((l) => numsIn(`${l.text} ${l.label ?? ''} ${(l.words ?? []).join(' ')}`))) : null;
+  const showsOk = (id: NarrId, card: string | undefined, x: string, t: number) => {
+    if (reading(card, x)) { const e = cardEnd(card!, t); return e !== undefined && t + needS(x) + 1 / FPS <= e; }
+    return !POOLED.has(id) || !numsIn(x).length || shownAt(x, t);
+  };
   const names = n.names ?? ['', ''];
   const spoken = hookOpts.includes(hookText) ? hookText : '';
   let prevA = '', prevB = '';
@@ -540,7 +594,10 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // v22: a comparison's contrasts (both names, one number each: "Sugar: cod none, muffin 57 g."); one is said instead of a
   // "Same amount" card (the screen shows it), so every cut has a fact for each side
   const contrasts = cmp ? facts.filter((f) => names.every((nm) => !!nm && f.toLowerCase().includes(nm.toLowerCase()))) : [];
-  const beats = (_about = '') => { void _about; const k = facts.length ? nBeat++ % facts.length : 0; return [...facts.slice(k), ...facts.slice(0, k)]; };
+  // (phase P4 close-out: a comparison's facts now wait for a card that shows their numbers, so its pauses also take each
+  // side's number-free lines of how the body handles it, after the facts: "Cola: caffeine blocks the signal …")
+  const extras = cmp ? (n.extras ?? []).filter((x) => !numsIn(x).length) : [];
+  const beats = (_about = '') => { void _about; const k = facts.length ? nBeat++ % facts.length : 0; return [...facts.slice(k), ...facts.slice(0, k), ...extras]; };
   spans.forEach((sp, i) => {
     const nx = spans[i + 1], until = Math.min(sp.t1 + 0.3, nx ? nx.t0 - GAP_S : Infinity);
     // (a card that comes up in the hush before an impact, or on it, is read after the impact's own line)
@@ -689,7 +746,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // lines over the end frame left without room: the loop line is placed last, at the end in any case)
   cands.sort((p, q) => (cmp ? Number(p.id === 'loop') - Number(q.id === 'loop') : 0) || p.t - q.t);
   const out: NarrLine[] = [];
-  const isFact = (x: string) => facts.some((f) => f === x || variants(f).includes(x));
+  const isFact = (x: string) => facts.some((f) => f === x || variants(f).includes(x)) || extras.includes(x);
   const filler = (x: string) => isPoolBeat(x) || isFact(x);
   const nameWords = new Set((cmp ? names : [n.name ?? '']).flatMap((x) => stemList(x)));
   let free = 0, lastBeat = -Infinity;
@@ -706,7 +763,11 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       // the answer card "Caffeine is highest 1 hour 15 minutes in.": nothing before a card that must be read says it first)
       && !(!c.must && DEDUP.has(c.id) && cands.some((d) => d !== c && d.id === 'card' && !!d.must && d.t > t && d.options.some((y) => repeats(shownText(x), shownText(y)))))
       // (phase P2b, critique M8: in a v5 video a beat, twist or setup from the pool says a number only while a card shows it)
-      && (c.id !== 'beat' && c.id !== 'twist' && c.id !== 'setup' || shownAt(x, t))
+      // (phase P4 close-out: in every video, and a line that reads its card ends while that card is still on)
+      && showsOk(c.id, c.card, x, t)
+      // (phase P4 close-out: a comparison's close says a number only when its end frame shows it: "Beer (500 ml): 20 g of
+      // alcohol." was said over an end frame of words)
+      && !(cmp && c.id === 'answer' && endNums && numsIn(x).some((v) => !endNums.has(v)))
       && !(c.id === 'answer' && out.length > 0 && [...stems(x)].filter((w) => stems(out[out.length - 1].text).has(w)).length >= 2) // (v21b: not "One full day later. That's one full day…")
       && !(isFact(x) && t < revealOf(x)) // (a fact that would give the answer away: after it)
       && !(!cmp && c.id !== 'hook' && saysAgain(x, out)) // (v23d: no number twice in one video)
@@ -825,9 +886,11 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     if (!text && nx - e > 2.9) {
       const t2 = e + GAP_S + 0.01, slot2 = Math.min(clearSlot(t2, nx - GAP_S), nx - GAP_S - t2);
       const sideShort = (x: string) => (cmp ? names.map((nm, k) => (nm && x.startsWith(`${nm}: `) ? `${k ? 'Right' : 'Left'}: ${x.slice(nm.length + 2)}` : '')).filter(Boolean) : []);
-      const x2 = slot2 > 0.5 ? beats().flatMap((x) => [x, ...sideShort(x)]).find((x) => qtyOf(x).length > 0 && speakS(x) <= slot2 && shownAt(x, t2) && fresh(out, x, t2, nameWords) && !(t2 < revealOf(x)) && !prevBeat.includes(shownText(x))
+      // (phase P4 close-out: or a side's number-free line, when no card shows a fact's number then)
+      const free2 = new Set(extras.flatMap((x) => [x, ...sideShort(x)]));
+      const x2 = slot2 > 0.5 ? beats().flatMap((x) => [x, ...sideShort(x)]).find((x) => (qtyOf(x).length > 0 || free2.has(x)) && speakS(x) <= slot2 && shownAt(x, t2) && fresh(out, x, t2, nameWords) && !(t2 < revealOf(x)) && !prevBeat.includes(shownText(x))
         && !(!cmp && saysAgain(x, out)) && !(/\bdriv/i.test(x) && out.some((o) => /\bdriv/i.test(o.text))) && !out.some((o) => o.id !== 'hook' && repeats(x, o.text)) && wordsOf(x) <= SLOT_WORDS.beat
-        && !qtyOf(x).every((v) => out.some((o) => qtyOf(o.text).includes(v)))) : undefined;
+        && !(qtyOf(x).length > 0 && qtyOf(x).every((v) => out.some((o) => qtyOf(o.text).includes(v))))) : undefined;
       if (x2) { out.splice(i + 1, 0, { id: 'beat', t: t2, slotS: slot2, text: shownText(x2), say: speakable(x2), source: x2 }); guard++; continue; }
     }
     if (!text) continue;
@@ -841,7 +904,8 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   if (cmp && names[0] && names[1]) {
     const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const sideRe = (k: number) => new RegExp(`(^${k ? 'Right' : 'Left'}:)|\\b${esc(names[k])}\\b`, 'i');
-    const factLine = (l: NarrLine) => l.id !== 'hook' && (isFact(l.text) || facts.some((f) => shownText(f) === l.text));
+    // (phase P4 close-out: a fact with its number, not a side's number-free line)
+    const factLine = (l: NarrLine) => l.id !== 'hook' && facts.some((f) => f === l.text || shownText(f) === l.text || variants(f).includes(l.text));
     const has = (k: number) => out.some((l) => factLine(l) && sideRe(k).test(l.text));
     for (const k of [0, 1]) {
       if (has(k)) continue;
@@ -859,7 +923,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       // (the line said next in time, wherever it sits in the list: the end frame's lines are added late)
       const fbNx = fb ? out.filter((o) => o !== fb && o.t > fb.t).sort((p, q) => p.t - q.t)[0] : undefined;
       const fbRoom = fb ? (fbNx ? (fbNx.id === 'loop' ? end - TAIL_S - speakS(fbNx.text) - 0.1 : fbNx.t) : end - TAIL_S) - GAP_S - fb.t : 0;
-      if (!done && fb) { const x = [...pool].sort((p, q) => Number(names.every((nm) => q.includes(nm) || q.toLowerCase().includes(nm.toLowerCase()))) - Number(names.every((nm) => p.toLowerCase().includes(nm.toLowerCase())))).find((y) => speakS(y) <= fbRoom && fresh(out.filter((o) => o !== fb), y, fb.t, nameWords)); if (x) { Object.assign(fb, { text: shownText(x), say: speakable(x), source: x, slotS: Math.max(fb.slotS ?? 0, fbRoom) }); done = true; } }
+      if (!done && fb) { const x = [...pool].sort((p, q) => Number(names.every((nm) => q.includes(nm) || q.toLowerCase().includes(nm.toLowerCase()))) - Number(names.every((nm) => p.toLowerCase().includes(nm.toLowerCase())))).find((y) => speakS(y) <= fbRoom && shownAt(y, fb.t) && fresh(out.filter((o) => o !== fb), y, fb.t, nameWords)); if (x) { Object.assign(fb, { text: shownText(x), say: speakable(x), source: x, slotS: Math.max(fb.slotS ?? 0, fbRoom) }); done = true; } }
       // (else: a beat of the other side, when that side has another fact line)
       const other = out.filter((l) => l.id === 'beat' && factLine(l) && sideRe(1 - k).test(l.text) && !sideRe(k).test(l.text));
       if (!done && other.length > 1) for (const l of other) {
@@ -879,7 +943,9 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     if (after <= 2.6 || after - before < 0.6 || before >= 2.3 || l.t + d > outro) continue;
     const sp = l.card ? spans.find((x) => (x.a === l.card || x.b === l.card || l.card!.split('|').every((c) => c === x.a || c === x.b)) && x.t0 <= l.t + 0.05 && x.t1 >= l.t) : undefined;
     if (l.card && !sp) continue;
-    let shift = Math.min((after - before) / 2, 2.4 - before, sp ? sp.t1 - 0.1 - l.t : Infinity);
+    // (phase P4 close-out: no later than it can still end, at the slowest voice, while what it says is on screen)
+    const till = sp ? sp.t1 : numsIn(l.text).length && POOLED.has(l.id) ? shownEnd(l.text, l.t) : Infinity;
+    let shift = Math.min((after - before) / 2, 2.4 - before, till - needS(l.text) - 1 / FPS - l.t);
     while (shift > 0.05 && clearSlot(l.t + shift, nxT - GAP_S) < d) shift -= 0.1;
     if (shift <= 0.05) continue;
     l.t += shift; l.slotS = clearSlot(l.t, nxT - GAP_S);
@@ -1001,6 +1067,14 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     else { out.splice(i + 1, 1); i--; }
   }
   for (let i = 0; i < out.length; i++) { const nx = out[i + 1]; if (nx) out[i].slotS = Math.min(out[i].slotS, nx.t - GAP_S - out[i].t); }
+  // (phase P4 close-out: until when what each line says stays on screen, its card while it reads it, else the cards that
+  // show its numbers; the real clip must end by then, voice-tts makeVoice / placeClips; a line moved past it is left out)
+  for (let i = out.length - 1; i >= 0; i--) {
+    const l = out[i], till = l.card ? cardEnd(l.card, l.t) : POOLED.has(l.id) && numsIn(l.text).length ? shownEnd(l.text, l.t) : undefined;
+    if (till === undefined) continue;
+    if (l.t + speakS(l.text) + 1 / FPS > till) { out.splice(i, 1); continue; }
+    l.shownTill = till;
+  }
   return out;
 }
 
@@ -1059,7 +1133,7 @@ export function lintNarration(lines: NarrLine[], n: NarrIn): NarrIssue[] {
     // v22: a filler is this food's own fact (video-facts), never a generic line
     // (a comparison's fact may name its side short, "Right: 15 g of alcohol, total." for "White wine: …": the same fact)
     const sideFull = (x: string) => (n.kind === 'compare' && n.names?.[0] && n.names?.[1] ? x.replace(/^Left: /, `${n.names[0]}: `).replace(/^Right: /, `${n.names[1]}: `) : x);
-    if (l.id === 'beat' && ![...(n.facts ?? []), ...(n.lateFacts ?? []), ...(n.arc?.setup ?? []), ...(n.arc?.extra ?? [])].some((f) => [f, ...variants(f)].map(shownText).some((y) => y === l.text || y === sideFull(l.text)))) bad('generic filler', l.text);
+    if (l.id === 'beat' && ![...(n.facts ?? []), ...(n.lateFacts ?? []), ...(n.arc?.setup ?? []), ...(n.arc?.extra ?? []), ...(n.extras ?? [])].some((f) => [f, ...variants(f)].map(shownText).some((y) => y === l.text || y === sideFull(l.text)))) bad('generic filler', l.text);
     // v22: a comparison says both names within its first ~4 s (the hook: both in its first words)
     if (l.id === 'hook' && n.kind === 'compare' && n.names && n.names.every(Boolean) && !bothNamesEarly(l, n.names)) bad('comparison names not said early', `${l.text} (${n.names.join(' / ')})`);
     // v20: a line that reads a card says that card word for word (its caption takes the card's place: one text)
@@ -1094,7 +1168,8 @@ export function placeClips(lines: NarrLine[], durs: (number | null)[], seconds: 
   const out: PlacedClip[] = [];
   lines.forEach((line, i) => {
     const dur = durs[i];
-    if (dur === null || dur === undefined || !(dur > 0) || dur > line.slotS + OVERRUN_S) return;
+    // (phase P4 close-out: nor one that would still be speaking after what it says has left the screen, maxClipS)
+    if (dur === null || dur === undefined || !(dur > 0) || dur > maxClipS(line)) return;
     if (line.t + dur > seconds - TAIL_S) return;
     const nx = lines[i + 1];
     if (nx && line.t + dur > nx.t - 0.1) return;

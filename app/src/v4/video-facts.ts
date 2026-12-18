@@ -280,6 +280,21 @@ export function compareFacts(a: FactIn, b: FactIn, names: [string, string], seed
   return out;
 }
 
+/** Phase P4 close-out: a comparison's number-free lines, each side's own (arcFor extra: how the body handles it), named
+ *  ("Cola: caffeine blocks the signal that makes you sleepy."); a line true of both sides is said of both, after them
+ *  ("Banana and apple: fiber slows the whole trip down."). */
+export function compareExtras(a: FactIn, b: FactIn, names: [string, string], seed: number): string[] {
+  const ea = arcFor(a, seed).extra ?? [], eb = arcFor(b, seed + 1).extra ?? [], out: string[] = [];
+  const named = (nm: string, x: string) => `${nm}: ${/^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x}`;
+  for (let i = 0; i < Math.max(ea.length, eb.length); i++) {
+    if (ea[i] && !eb.includes(ea[i]) && names[0]) out.push(named(names[0], ea[i]));
+    if (eb[i] && !ea.includes(eb[i]) && names[1]) out.push(named(names[1], eb[i]));
+  }
+  // (with both names, or short, "Both:", for a tight pause: the narration takes "both" a third time in 15 s for neither)
+  for (const x of ea) if (eb.includes(x) && names[0] && names[1]) out.push(named(`${names[0]} and ${/^[A-Z][a-z]/.test(names[1]) ? names[1].charAt(0).toLowerCase() + names[1].slice(1) : names[1]}`, x), named('Both', x));
+  return out;
+}
+
 /** v21c: a comparison's differences ("Butter has 12 g more fat."), said only after the answer (they would give the
  *  guess away). */
 const DIFF = [['{a} has {d} {u} more {k}.', '{d} {u} more {k} in {a}.', 'More {k} in {a}, by {d} {u}.', '{a} carries {d} {u} more {k}.', 'The gap in {k}: {d} {u}, more in {a}.'],

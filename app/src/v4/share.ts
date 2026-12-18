@@ -144,6 +144,12 @@ let hushed: CapLine[] = [];
 /** Sets the cards hushed at time t (the captioner, every frame; the caption tests the same way). */
 export const hushCards = (lines: readonly CapLine[], t: number) => { hushed = lines.filter((l) => l.card && t >= l.t - CARD_DELAY_S - 0.2 && t < l.t + l.dur + 6); };
 const isHushed = (text: string | undefined, side: 0 | 1) => !!text && hushed.some((l) => (l.side === side || l.side === 2) && l.card!.split('|').includes(text.trim()));
+/** Phase P4 close-out (real-GPU samples: "64 mg of caffeine." was still being said as its card faded out for the glide):
+ *  the card whose words the caption on screen is saying right now. That card stays on screen, as its caption, for as
+ *  long as its words are said (until the next card comes up: the line ends by then, video-narration shownTill), even
+ *  while its plate fades out for the glide. */
+let reading: { card: string; side?: 0 | 1 | 2 } | null = null;
+const isRead = (text: string | undefined, side: 0 | 1) => !!text && !!reading && (reading.side === undefined || reading.side === side || reading.side === 2) && reading.card.split('|').includes(text.trim());
 export async function record(source: HTMLCanvasElement, format: Format, overlay: () => Overlay, seek: (minute: number, fr?: VFrame) => void,
   plan: Plan, opts: RecOpts = { sound: true }): Promise<{ blob: Blob; ext: string; audio: boolean; voice?: boolean }> {
   const fmt = pickMime();
@@ -210,7 +216,8 @@ let frameFocus: Pt[] = [];
 export const lastFrameFocus = () => frameFocus;
 /** v19: draws a frame, then the spoken-word caption of that moment over it (video-captions.ts): placed clear of every
  *  word on the frame and of the focal organ, left out where the screen already says the same thing. */
-function captioner(v: VoiceIn | null, W: number, H: number) {
+// (phase P4 close-out: exported for the headless film with a voice, video-film.ts, as a test speaks it)
+export function captioner(v: Pick<VoiceIn, 'lines' | 'pauses'> | null, W: number, H: number) {
   const pages = v?.lines?.length ? captionTrack(v.lines, v.pauses) : [];
   const cardLines = (v?.lines ?? []).filter((l) => l.card);
   const st: CapState = {};
@@ -220,7 +227,9 @@ function captioner(v: VoiceIn | null, W: number, H: number) {
     hushCards(cardLines, t);
     const pg = pages.length ? pageAt(pages, t) : null;
     if (!pg) { draw(); hushed = []; return; }
-    const boxes = logText(draw);
+    reading = pg.card ? { card: pg.card, side: pg.side } : null;
+    let boxes: TextBox[];
+    try { boxes = logText(draw); } finally { reading = null; }
     hushed = [];
     const at = drawCaption(ctx, W, H, pg, i / FPS, boxes, frameFocus, st);
     // (phase P2b, critique M8: what is said, and where its caption went, is in the video's timeline too)
@@ -1530,7 +1539,7 @@ export function drawBodyFrame(ctx: CanvasRenderingContext2D, W: number, H: numbe
     // (phase P2: a card the voice is saying steps aside for its word-by-word caption, which shows its words: the timeline
     // keeps the card, with its numbers and its kind, as a block of no size, so it is never "over" a word)
     const hushedCap = fr.phase !== 'intro' && fr.cap && isHushed(fr.cap, 0) ? fr.cap.trim() : '';
-    if (hushedCap && teleOn() && E.main * plate * fr.capA >= 0.5) {
+    if (hushedCap && teleOn() && E.main * (isRead(fr.cap, 0) ? 1 : plate) * fr.capA >= 0.5) {
       teleCard = `${title.toUpperCase()} | ${hushedCap}`;
       const li = spv?.lines[hushedCap];
       logBox({ x0: L, x1: L, y0: S.bottom - 40, y1: S.bottom - 40, text: hushedCap, deco: false, a: 1, ...(li?.keys.length ? { k: li.keys.join(',') } : {}), ...(li ? { v: `card:${hushedCap}`, r: li.kind } : {}) });
@@ -2360,6 +2369,21 @@ export function drawSplitFrame(ctx: CanvasRenderingContext2D, W: number, H: numb
       }
       shade(ctx, false);
     });
+    // (phase P4 close-out, real-GPU samples: a comparison's card the voice was saying stepped aside for its caption and
+    // was gone from the timeline: as in drawFrame, the timeline keeps it, with its numbers, as a block of no size, held
+    // while its words are said)
+    if (teleOn() && !lullCard && fr.phase === 'main') {
+      const plateA = ctx.globalAlpha;
+      ([[fr.cap, fr.title ?? o.a.step, 0], [fr.capB, fr.titleB ?? o.b.step, 1]] as const).forEach(([c, title, k]) => {
+        const hc = c && isHushed(c, k) ? c.trim() : '';
+        if (!hc || (isRead(c, k) ? 1 : plateA) * fr.capA < 0.5) return;
+        const card = `${(title ?? '').trim().toUpperCase()} | ${hc}`;
+        if (teleCards.includes(card)) return; // (a card both sides show, said once)
+        teleCards.push(card);
+        const ks = c5?.lines[k][hc] ?? [];
+        logBox({ x0: Lo.cols[k][0], x1: Lo.cols[k][0], y0: S.bottom - 40, y1: S.bottom - 40, text: hc, deco: false, a: 1, ...(ks.length ? { k: ks.join(','), v: `card:${k}:${hc}` } : {}) });
+      });
+    }
     ctx.restore();
     ctx.restore();
   }

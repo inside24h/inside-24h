@@ -4,7 +4,8 @@
 // with a canvas stand-in instead of WebGL. The result is judged by the same checkTimeline as a rendered video's
 // <video>.timeline.json (npm run qc:render).
 import { AUDIT_PROFILE, auditCompare, auditSingle, singleFilmIn, type AuditItem } from './text-audit';
-import { drawCmpFrame, type CmpOverlay, type Light } from './share';
+import { captioner, drawCmpFrame, type CmpOverlay, type Light } from './share';
+import type { CapLine } from './video-captions';
 import { bacPeakText, cmpName, gaugesAt, servingAmount } from './video-story';
 import { beatChapter, beatOrgans, splitPlanOf, splitShot } from './video-cam';
 import { plainSugar } from './video-body';
@@ -31,14 +32,16 @@ export function filmSingleTimeline(it: AuditItem, cut: Cut, p: Profile = AUDIT_P
 }
 
 /** A comparison's timeline, filmed as AppV4 films it (startCompare: splitPlanOf, cue → splitShot). */
-export function filmCompareTimeline(a: Analysis, b: Analysis, cut: Cut): Timeline {
+/** (phase P4 close-out: with `voice`, the voiceover as placed, its captions drawn over the frames as the exporter does) */
+export function filmCompareTimeline(a: Analysis, b: Analysis, cut: Cut, voice?: { lines: CapLine[]; pauses?: number[][] }): Timeline {
   const c = auditCompare(a, b, cut), plan = c.cp.plan, g = c.cp.guess, ctx = fakeCtx();
   const sides = (fr: Plan['frames'][number]) => ([[a, fr.title], [b, fr.titleB]] as const).map(([x, title]) => beatOrgans(title, beatChapter(x.built.story.chapters, { ...fr, title }).focus).organs) as [string[], string[]];
   const split = splitPlanOf(plan.frames, sides);
   teleStart({ kind: 'compare', cut, seconds: plan.seconds, fps: FPS, hook: c.hook, name: `${c.an} vs ${c.bn}`, nums: [...teleNumsOf(numbersOf(a, AUDIT_PROFILE)), ...teleNumsOf(numbersOf(b, AUDIT_PROFILE), 'b:')],
     // (phase P2b, M11: the axes its end frame chose, cmpEndOf)
     ...(plan.cmp5?.end ? { story: { guess: !!c.cp.guess, cheat: 0, alcohol: [a, b].some((x) => (x.built.alcoholG ?? 0) > 1), endAxes: plan.cmp5.end.lines.filter((l) => l.kind === 'axis').length } } : {}) });
-  for (const fr of plan.frames) {
+  const caps = captioner(voice ?? null, 1080, 1920);
+  for (const [i, fr] of plan.frames.entries()) {
     const m = Math.min(1440, fr.m), card = fr.beat === 'hold' || fr.beat === 'hook';
     const shot = splitShot(fr, card ? sides(fr).flat() : [], split);
     const sa = sceneOf(fr, a.built.story.chapters, shot, null), sb = sceneOf({ ...fr, title: fr.titleB, cap: fr.capB }, b.built.story.chapters, shot, null);
@@ -51,7 +54,7 @@ export function filmCompareTimeline(a: Analysis, b: Analysis, cut: Cut): Timelin
     };
     const ov = { hook: c.hook, guess: !!g, clock: '22:00', progress: fr.u ?? 0, handle: '@inside24h', verdict: c.cp.verdict, answer: g ? { a1: g.answer1, a2: g.answer2, recap: g.recap, kind: g.kind, winner: g.winner } : undefined,
       a: side(a, fr.cap), b: side(b, fr.capB) } as CmpOverlay;
-    drawCmpFrame(ctx, 1080, 1920, SRC, ov, fr, plan, null);
+    caps(ctx, i, () => drawCmpFrame(ctx, 1080, 1920, SRC, ov, fr, plan, null));
   }
   return teleStop()!;
 }
