@@ -26,7 +26,7 @@ import { holdsAnswer, hookNamesFood, numbersShown, SPINE, teleNumsOf, type TeleN
 import { DRIVE_WARN, inText, urinePeak, type BuiltLike } from './video-body';
 import { nearSame } from './video-names';
 import { beatOrgans } from './video-cam';
-import { bareName, speakS } from './video-narration';
+import { bareName, FAST_Q, speakS } from './video-narration';
 import { minutesFromU, uFromMinutes } from '../time';
 
 /** The kinds of segment (roadmap P2). Card-like kinds (ladder, number, forYou, action) are read: the planner times
@@ -407,7 +407,10 @@ function guessFor0(c: SpineIn, key: string, question: string, seed: number): Spi
   if (key === 'bloodMin') return { key, question, options: opts, answer: g.answer, letter: ANSWER_LETTERS[g.answer], claim: `In your blood ${opts[g.answer]} after the first ${isDrinkSpine(c) ? 'sip' : 'bite'}.`, grade: n.grade };
   // (phase P2b: with alcohol and caffeine the caffeine still in you then is a line of its own, cafGoneLine: one card is
   // at most BEAT_WORDS + 1 words, text-audit "card too long", so the answer says only the hours)
-  const claim = key === 'alcoholGoneMin' ? `About ${truth} h for ${c.story.body.label}.` : f.claim(said, truth, c.bed);
+  // (phase P4 close-out: "How fast does it hit your blood sugar?" is answered by the model's peak time, which the voice
+  // says: the reveal shows it, "Peak at +45 min: up about 36 %.", so what is said is on screen while it is said)
+  const pkMin = key === 'sugarPct' && FAST_Q.test(question) ? N_(c.story, 'sugarPeakMin') : undefined;
+  const claim = key === 'alcoholGoneMin' ? `About ${truth} h for ${c.story.body.label}.` : pkMin ? `Peak at +${pkMin.text}: up about ${truth} %.` : f.claim(said, truth, c.bed);
   // (phase P2b, telemetry "card repeats title": a reveal whose words are nearly all its question's or headline's, "4 g of
   // protein." under "4 g of fat: how much protein?", says what it is per: the answer never reads as the question again)
   const echo = (l: string) => [question, c.hook.line1, c.hook.line2].some((h) => !!h && nearSame(l, h));
@@ -1083,7 +1086,7 @@ export function spineStops(stops: StopIn[], sp: Spine, c: SpineIn): StopIn[] {
       if (ls.length < (st.lines ?? []).length) { st.lines = ls; if (st.must) st.must = Math.min(st.must, ls.length) || undefined; }
     }
     res = res.filter((st) => (st.lines ?? []).length || st.min === 0);
-    lines[g.claim] = { kind: 'reveal', keys: [g.key], grade: g.grade, ...(REVEAL_SO_WHAT[g.key] ? { soWhat: REVEAL_SO_WHAT[g.key] } : {}) };
+    lines[g.claim] = { kind: 'reveal', keys: [g.key, ...(g.key === 'sugarPct' && /^Peak at /.test(g.claim) ? ['sugarPeakMin'] : [])], grade: g.grade, ...(REVEAL_SO_WHAT[g.key] ? { soWhat: REVEAL_SO_WHAT[g.key] } : {}) };
     // (M11: read at 0.3 s a word + 0.5 s: its kicker, the big option on the curve panel and the claim, plus the fades)
     const words = `${REVEAL_TITLE}: ${g.letter} ${g.options[g.answer]} ${g.claim}`.split(/\s+/).filter(Boolean).length;
     // (just before a moment of the story at the answer's own minute, never after its cards: the clock moves through them)

@@ -280,11 +280,13 @@ export function compareFacts(a: FactIn, b: FactIn, names: [string, string], seed
   return out;
 }
 
-/** Phase P4 close-out: a comparison's number-free lines, each side's own (arcFor extra: how the body handles it), named
+/** Phase P4 close-out: a comparison's number-free lines, each side's own (arcFor: how the body handles it), named
  *  ("Cola: caffeine blocks the signal that makes you sleepy."); a line true of both sides is said of both, after them
  *  ("Banana and apple: fiber slows the whole trip down."). */
 export function compareExtras(a: FactIn, b: FactIn, names: [string, string], seed: number): string[] {
-  const ea = arcFor(a, seed).extra ?? [], eb = arcFor(b, seed + 1).extra ?? [], out: string[] = [];
+  // (its arc's number-free lines: how the body handles it, and its hook's and twist's statements, "Your liver can't rush it.")
+  const free = (f: FactIn, sd: number) => { const r = arcFor(f, sd); return [...new Set([...(r.extra ?? []), ...r.hook, ...r.twist])].filter((x) => !/\d|\?|^Then\b/.test(x)); };
+  const ea = free(a, seed), eb = free(b, seed + 1), out: string[] = [];
   const named = (nm: string, x: string) => `${nm}: ${/^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x}`;
   for (let i = 0; i < Math.max(ea.length, eb.length); i++) {
     if (ea[i] && !eb.includes(ea[i]) && names[0]) out.push(named(names[0], ea[i]));

@@ -439,7 +439,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     return Math.max(0, e - t);
   };
   // candidates; placed in time order, each as soon after the one before as it may (`delay`), else left out
-  type Cand = Omit<NarrLine, 'slotS' | 'say' | 'text'> & { until: number; delay: number; options: readonly string[]; /** phase P4: the card says the video's twist (when its number was said before, its "so what" is said in its place) */ twistOf?: readonly string[]; /** v22: tried first */ pref?: readonly string[]; /** v23b: said even if a word repeats */ must?: boolean; /** phase 4k: the card that answers the hook (its words are kept free for it) */ pay?: boolean };
+  type Cand = Omit<NarrLine, 'slotS' | 'say' | 'text'> & { until: number; delay: number; options: readonly string[]; /** phase P4: the card says the video's twist (when its number was said before, its "so what" is said in its place) */ twistOf?: readonly string[]; /** v22: tried first */ pref?: readonly string[]; /** v23b: said even if a word repeats */ must?: boolean; /** phase 4k: the card that answers the hook (its words are kept free for it) */ pay?: boolean; /** phase P4 close-out: says a number only while a card shows it (the end card's rise, said at the peak) */ gate?: boolean };
   const cands: Cand[] = [];
   const cmp = n.kind === 'compare', calm = !!n.alcohol;
   const peak = at('peak')[0];
@@ -501,7 +501,11 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   cands.push({ id: 'hook', t: hookT, until: hookT + 6.5, delay: 0, options: hookText ? [hookText] : [], source: `${h1} ${h2}${cmp ? ` ${named.join(' ')}` : ''}${arcHook.includes(hookText) ? ` ${n.arc!.hook.join(' ')}` : ''}`.trim() });
   // (phase P2: the guess's reveal, said as it lands: its letter and its answer, the numbers on screen then)
   const gs = !cmp ? n.plan.spine?.guess : null;
-  if (gs && n.plan.spine) { const op = gs.options[gs.answer]; cands.push({ id: 'answer', t: n.plan.spine.revealT + 0.35, until: outro - 0.05, delay: 0.3, options: [`The answer is ${gs.letter}. Did you get it?`, `It's ${gs.letter}. Did you get it?`, `The answer is ${gs.letter}.`, `It's ${gs.letter}.`], source: '', must: true }); void op; /* (the letter only: its number is on screen, on the reveal itself) */ }
+  // (phase P4 close-out: a reveal that shows the peak time, "Peak at +45 min: up about 36 %.", for "How fast does it hit
+  // your blood sugar?", says that time with its letter: "It's B. Peak: about 45 minutes in.", the card on screen then)
+  const pkCard = gs && n.arc?.fastShort ? /^Peak at \+(\d+(?:\.\d+)?) (min|h):/.exec((gs as { claim?: string }).claim ?? '') : null;
+  const pkSaid = pkCard && qtyOf(n.arc!.fastShort!).includes(`${pkCard[1]} ${pkCard[2] === 'h' ? 'hours' : 'minutes'}`) ? [`Peak: ${lc1(n.arc!.fastShort!).replace(/ after the first (?:sip|bite)\.$/, ' in.')}`] : [];
+  if (gs && n.plan.spine) { const op = gs.options[gs.answer]; cands.push({ id: 'answer', t: n.plan.spine.revealT + 0.35, until: outro - 0.05, delay: 0.3, options: [...pkSaid.flatMap((x) => [`It's ${gs.letter}. ${x}`, `The answer is ${gs.letter}. ${x}`]), `The answer is ${gs.letter}. Did you get it?`, `It's ${gs.letter}. Did you get it?`, `The answer is ${gs.letter}.`, `It's ${gs.letter}.`], source: pkSaid.length ? n.arc!.fast! : '', must: true }); void op; /* (the letter only: its number is on screen, on the reveal itself) */ }
   // 2. the story cards, read as they come up (the hook's own words are not read twice)
   const spans = n.plan.frames ? cardSpans(n.plan.frames) : [];
   // (phase P2b, critique M8: what is said is what is shown: in a v5 single video a line from the pools says a number only
@@ -526,14 +530,14 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // share.ts, until the next card comes up)
   const cardEnd = (card: string, t: number) => runEnd(spans, t, (x) => x.a === card || x.b === card || card.split('|').every((c) => c === x.a || c === x.b));
   const reading = (card: string | undefined, x: string) => !!card && card.split('|').every((c) => variants(c).some((v) => x.toLowerCase().includes(v.slice(1).toLowerCase())));
-  // (the lines whose numbers come from the cards, the facts and the end card's hero said early: the hook, the climax's banner, the answer, the end frame
+  // (the lines whose numbers come from the cards and the facts: the hook, the climax's banner, the answer, the end frame
   // and the close have their own text on screen)
-  const POOLED = new Set<NarrId>(['beat', 'twist', 'setup', 'card', 'tease', 'payoff']);
+  const POOLED = new Set<NarrId>(['beat', 'twist', 'setup', 'card', 'tease']);
   const cmpEnd = (n.plan as { cmp5?: { end?: { lines?: { text: string; label?: string; words?: readonly string[] }[] } } }).cmp5?.end?.lines;
   const endNums = cmp && cmpEnd ? new Set(cmpEnd.flatMap((l) => numsIn(`${l.text} ${l.label ?? ''} ${(l.words ?? []).join(' ')}`))) : null;
-  const showsOk = (id: NarrId, card: string | undefined, x: string, t: number) => {
+  const showsOk = (id: NarrId, card: string | undefined, x: string, t: number, gate = false) => {
     if (reading(card, x)) { const e = cardEnd(card!, t); return e !== undefined && t + needS(x) + 1 / FPS <= e; }
-    return !POOLED.has(id) || !numsIn(x).length || shownAt(x, t);
+    return !(POOLED.has(id) || gate) || !numsIn(x).length || shownAt(x, t);
   };
   const names = n.names ?? ['', ''];
   const spoken = hookOpts.includes(hookText) ? hookText : '';
@@ -696,7 +700,7 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // v23b: a hook that asks how soon gets the model's time, right after the peak ("It peaks about 25 minutes after the first sip.")
   // (and "how high?" the end card's rise, said at the peak: "At its peak, blood sugar is up 26–60 %.")
   const hi = qHook && /how high/i.test(`${h1} ${h2}`) && n.hero && /^Blood sugar up/.test(n.hero.big) ? /\+?(\d+)–(\d+) %/.exec(n.hero.small) : null;
-  if (hi && peak !== undefined) cands.push({ id: 'payoff', t: peak + IMPACT_POST_S + 2.2, until: peak + 12, delay: 6, options: [`At its peak, blood sugar is up ${hi[1]}–${hi[2]} %.`, `Blood sugar: up ${hi[1]}–${hi[2]} %.`], source: `${n.hero!.big} ${n.hero!.small}`, must: true });
+  if (hi && peak !== undefined) cands.push({ id: 'payoff', t: peak + IMPACT_POST_S + 2.2, until: peak + 12, delay: 6, options: [`At its peak, blood sugar is up ${hi[1]}–${hi[2]} %.`, `Blood sugar: up ${hi[1]}–${hi[2]} %.`], source: `${n.hero!.big} ${n.hero!.small}`, must: true, gate: true });
   if (fastQ && peak !== undefined) cands.push({ id: 'payoff', t: peak + IMPACT_POST_S + 2.2, until: peak + 12, delay: 6, options: [fastQ, peakShort], source: `${fastQ} ${peakShort}`, must: true });
   // 4. the 24 h beat (the lights come on): single only (a comparison's verdict impact lands there)
   // (v23: a single has no "A day later." line: it only restated the clock; its pause goes to a fact)
@@ -764,10 +768,12 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
       && !(!c.must && DEDUP.has(c.id) && cands.some((d) => d !== c && d.id === 'card' && !!d.must && d.t > t && d.options.some((y) => repeats(shownText(x), shownText(y)))))
       // (phase P2b, critique M8: in a v5 video a beat, twist or setup from the pool says a number only while a card shows it)
       // (phase P4 close-out: in every video, and a line that reads its card ends while that card is still on)
-      && showsOk(c.id, c.card, x, t)
+      && showsOk(c.id, c.card, x, t, c.gate)
       // (phase P4 close-out: a comparison's close says a number only when its end frame shows it: "Beer (500 ml): 20 g of
       // alcohol." was said over an end frame of words)
       && !(cmp && c.id === 'answer' && endNums && numsIn(x).some((v) => !endNums.has(v)))
+      // (a side's number-free line, once in its sense: not "Both: no digesting needed." after "Both: it needs no digesting at all.")
+      && !(extras.includes(x) && out.some((o) => repeats(x, o.text)))
       && !(c.id === 'answer' && out.length > 0 && [...stems(x)].filter((w) => stems(out[out.length - 1].text).has(w)).length >= 2) // (v21b: not "One full day later. That's one full day…")
       && !(isFact(x) && t < revealOf(x)) // (a fact that would give the answer away: after it)
       && !(!cmp && c.id !== 'hook' && saysAgain(x, out)) // (v23d: no number twice in one video)
@@ -829,11 +835,14 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   const heroSaid = new Set(out.filter((o) => o.id === 'answer').flatMap((o) => qtyOf(o.text)));
   for (let i = 0, guard = 0; i < out.length && guard < 40; i++) {
     let e = out[i].t + speakS(out[i].text);
-    const nx = Math.min(out[i + 1]?.t ?? outro, outro);
+    let nx = Math.min(out[i + 1]?.t ?? outro, outro);
     // (phase P2: a pause that runs on past the hush after an impact is filled after that hush: "Blood sugar peaks now."
     // is short, and the card after it came 3.5 s later)
     const hs = impacts.filter((p) => e < p + IMPACT_POST_S + 0.6 && nx > p - IMPACT_PRE_S && p <= e + 0.05);
     if (hs.length) e = Math.max(e, ...hs.map((p) => p + IMPACT_POST_S + 0.6));
+    // (phase P4 close-out, full tier, retention: a comparison's pause that runs into the hush before an impact is filled
+    // up to that hush: black tea vs diet cola, a Short, had its voice on for only 41 %)
+    if (cmp && hushed(e, nx)) { const h0 = Math.min(...impacts.map((p) => p - IMPACT_PRE_S).filter((x) => x > e)); if (h0 < nx) nx = h0; }
     // (a single: only a longer silence; a third fact in a row only for a pause the voice could not bridge otherwise)
     // v22: the threshold leaves room for a voice a little faster than WPS (the sweeps: no silence over 3 s)
     const pool = (l?: NarrLine) => !!l && filler(l.text);
@@ -936,7 +945,9 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
   // never into the hush before an impact), so two short pauses replace one long one
   for (let pass = 0; pass < 2; pass++) for (let i = 1; i < out.length; i++) {
     const l = out[i];
-    if (l.id !== 'card' && l.id !== 'beat' && l.id !== 'tease') continue;
+    // (phase P4 close-out: and a spine's "so what", which says no number: the facts that once filled such a pause now
+    // wait for a card that shows their number)
+    if (l.id !== 'card' && l.id !== 'beat' && l.id !== 'tease' && !(l.id === 'seg' && !numsIn(l.text).length)) continue;
     // (phase 4i, full tier: dates vs walnuts Reels, 3.2 s silent: a pause is measured as a voice at its fastest says the
     // line before it, VOICE_MAX_WPS, not at WPS: a long line said faster leaves a longer pause after it)
     const d = speakS(l.text), before = l.t - (out[i - 1].t + speakS(out[i - 1].text)) + fastSlack(out[i - 1].text), nxT = Math.min(out[i + 1]?.t ?? outro, outro), after = nxT - l.t - d + fastSlack(l.text);
@@ -948,7 +959,10 @@ export function narrationFor(n0: NarrIn): NarrLine[] {
     let shift = Math.min((after - before) / 2, 2.4 - before, till - needS(l.text) - 1 / FPS - l.t);
     while (shift > 0.05 && clearSlot(l.t + shift, nxT - GAP_S) < d) shift -= 0.1;
     if (shift <= 0.05) continue;
+    const t0 = l.t, s0 = l.slotS;
     l.t += shift; l.slotS = clearSlot(l.t, nxT - GAP_S);
+    // (a "so what" moved only when no word comes a third time in 15 s for it)
+    if (l.id === 'seg' && out.some((o, j) => Math.abs(o.t - l.t) < VARIETY_S && overused(out, j, nameWords).length)) { l.t = t0; l.slotS = s0; }
   }
   // v22: the hook may start a little later (at most 0.8 s) when a long pause follows it, and the 24 h line a little
   // earlier (it leads into the lights coming on) when a long pause comes before it
@@ -1168,8 +1182,9 @@ export function placeClips(lines: NarrLine[], durs: (number | null)[], seconds: 
   const out: PlacedClip[] = [];
   lines.forEach((line, i) => {
     const dur = durs[i];
-    // (phase P4 close-out: nor one that would still be speaking after what it says has left the screen, maxClipS)
-    if (dur === null || dur === undefined || !(dur > 0) || dur > maxClipS(line)) return;
+    // (phase P4 close-out: nor one that would still be speaking after what it says has left the screen, maxClipS; a clip
+    // sped up to just fit its room may come out a rounding error longer: "Its 37 g of carbs …" was left out for 1e-16 s)
+    if (dur === null || dur === undefined || !(dur > 0) || dur > maxClipS(line) + 1e-6) return;
     if (line.t + dur > seconds - TAIL_S) return;
     const nx = lines[i + 1];
     if (nx && line.t + dur > nx.t - 0.1) return;
